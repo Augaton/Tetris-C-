@@ -69,7 +69,6 @@ private:
     sf::Text texte{app.police};
     sf::VertexArray formes{sf::PrimitiveType::Triangles}; // petites formes des titres et des cartes
     sf::Clock horlogeRepos; // depuis le dernier affichage d'un écran immobile
-    manette::Traducteur traducteur;
     bool traduireManette = true; // désactivé pendant la saisie d'un bouton dans Commandes
 
     std::optional<ParametresPartie> ChoisirMode(const Fond& fond, const Classements& classements);

@@ -238,7 +238,9 @@ void Jeu::MettreAJour(float dt) {
         return;
     }
 
-    chronoVerrouillage = 0.f;
+    // En l'air, le délai repart de zéro tant qu'il reste des relances. Après la dernière, il reprend où il
+    // en était : une rotation qui soulève la pièce ne doit pas permettre de la garder en jeu sans fin.
+    if (reinitialisations < REINITIALISATIONS_MAX) chronoVerrouillage = 0.f;
     if (parametres.mode == Mode::Zen) return; // pas de gravité : la pièce ne descend que si on le demande
 
     // On garde le reste du chrono : cadence de chute régulière, indépendante de la fréquence d'images

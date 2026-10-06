@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Manette.h"
 #include "Reglages.h"
 #include "Theme.h"
 
@@ -13,6 +14,9 @@ public:
     sf::RenderWindow fenetre;
     Reglages reglages;
     sf::Font police; // seule ressource chargée : tout le reste est dessiné par le code
+    // Un seul traducteur pour les menus et la partie : chaque événement de manette passe par lui, son
+    // état des axes reste juste même si un stick est relâché pendant une pause
+    manette::Traducteur traducteur;
 
     // Charge la police et les réglages puis ouvre la fenêtre. false si la police manque.
     bool Initialiser();

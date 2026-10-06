@@ -245,6 +245,26 @@ void TestDelaiVerrouillage() {
         if (!infini.Deplacer(1)) infini.Deplacer(-1);
     }
     VERIFIER(CasesOccupees(infini) == 4);
+
+    // Même en soulevant la pièce par des rotations (décalages SRS vers le haut), elle finit posée :
+    // passé les 15 relances, le délai ne repart plus de zéro quand elle quitte le sol
+    std::mt19937 rng(42);
+    for (unsigned essai = 0; essai < 300; essai++) {
+        Jeu::Grille terrain{};
+        const size_t colonneVide = rng() % cst::LARGEUR; // aucune ligne pleine
+        for (size_t x = 0; x < cst::LARGEUR; x++)
+            for (size_t y = cst::HAUTEUR - rng() % 7; y < cst::HAUTEUR && x != colonneVide; y++) terrain[y][x] = 1;
+        Jeu sol(essai, terrain);
+        sol.DefinirDelaiVerrouillage(0.5f);
+        while (sol.DescenteDouce()) {}
+        const int avant = CasesOccupees(sol);
+        int pas = 0;
+        for (; pas < 1200 && CasesOccupees(sol) == avant && !sol.Fini(); pas++) {
+            sol.MettreAJour(0.1f);
+            sol.Tourner(pas % 2 == 0);
+        }
+        VERIFIER(pas < 1200); // posée en moins de 120 s de jeu
+    }
 }
 
 // Faux clavier pour tester le fichier de réglages sans SFML

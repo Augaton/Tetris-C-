@@ -339,7 +339,7 @@ std::optional<sf::Event> Menu::Lire() {
                                evenement->is<sf::Event::JoystickDisconnected>();
         if (!deManette || !traduireManette) return evenement;
 
-        for (const manette::Entree& entree : traducteur.Traduire(*evenement))
+        for (const manette::Entree& entree : app.traducteur.Traduire(*evenement))
             if (auto touche = manette::VersClavier(entree)) return touche;
         // Événement de manette sans effet dans les menus (bruit des sticks) : ignoré, sans redessiner
     }
@@ -851,7 +851,7 @@ void Menu::Commandes(const Fond& fond) {
                     terminerSaisie();
                 } else {
                     // Manette : premier bouton ou direction franche
-                    for (const manette::Entree& entree : traducteur.Traduire(*evenement)) {
+                    for (const manette::Entree& entree : app.traducteur.Traduire(*evenement)) {
                         if (!entree.appui) continue;
                         r.AssignerBouton(*enAttente, entree.code);
                         terminerSaisie();

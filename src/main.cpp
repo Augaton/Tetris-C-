@@ -177,7 +177,6 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     bool recordAnnonce = record <= 0; // pas d'annonce pour la toute première partie
 
     Controles controles(app.reglages);
-    manette::Traducteur traducteur;
     sf::Clock horloge, animation;
     bool abandon = false;
     int pieceTraitee = jeu.NumeroPiece();
@@ -247,7 +246,7 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
                 continue;
             }
 
-            for (const manette::Entree& entree : traducteur.Traduire(*evenement))
+            for (const manette::Entree& entree : app.traducteur.Traduire(*evenement))
                 if (auto action = app.reglages.ActionDe(entree.code)) appliquer(*action, entree.appui);
         }
         if (!app.fenetre.isOpen()) break;
@@ -325,7 +324,16 @@ int main() {
 #endif
 
     Application app;
-    if (!app.Initialiser()) return EXIT_FAILURE;
+    if (!app.Initialiser()) {
+#ifdef _WIN32
+        // Sans console, le message écrit sur la sortie d'erreur serait invisible
+        MessageBoxW(nullptr,
+                    L"Police introuvable : le dossier asset doit se trouver à côté de Tetris.exe.\n"
+                    L"Font not found: the asset folder must be next to Tetris.exe.",
+                    L"Tetris", MB_OK | MB_ICONERROR);
+#endif
+        return EXIT_FAILURE;
+    }
 
     const auto cheminClassements = classements::CheminFichier();
     Classements classements = classements::Charger(cheminClassements);
