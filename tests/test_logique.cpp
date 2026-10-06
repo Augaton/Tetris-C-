@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <map>
 #include <random>
@@ -48,11 +49,29 @@ int MinY(const Cases& cases) {
 }
 
 // Trouve une graine qui donne `type` comme première pièce
-Jeu AvecPremiere(TypePiece type, const Jeu::Grille& grille = {}) {
+Jeu AvecPremiere(TypePiece type, const Jeu::Grille& grille = {}, ParametresPartie parametres = {}) {
     for (unsigned graine = 0;; graine++) {
-        Jeu jeu(graine, grille);
+        Jeu jeu(graine, grille, parametres);
         if (jeu.PieceActive() == type) return jeu;
     }
+}
+
+// Grille dessinée, alignée en bas du plateau : « # » plein, « . » vide
+Jeu::Grille Dessin(std::initializer_list<std::string_view> lignes) {
+    Jeu::Grille grille{};
+    size_t y = cst::HAUTEUR - lignes.size();
+    for (const std::string_view ligne : lignes) {
+        for (size_t x = 0; x < ligne.size() && x < cst::LARGEUR; x++) grille[y][x] = ligne[x] == '#' ? 1 : 0;
+        y++;
+    }
+    return grille;
+}
+
+// Événement « Lignes » du dernier verrouillage, nullptr s'il n'y en a pas
+const EvenementJeu* EvenementLignes(const Jeu& jeu) {
+    for (const EvenementJeu& e : jeu.Evenements())
+        if (e.type == EvenementJeu::Type::Lignes) return &e;
+    return nullptr;
 }
 
 void TestSac() {
@@ -98,6 +117,7 @@ void TestLigneEtScore() {
     Jeu::Grille grille{};
     for (size_t x = 0; x < cst::LARGEUR; x++)
         if (x < 3 || x > 6) grille[cst::HAUTEUR - 1][x] = 1;
+    grille[cst::HAUTEUR - 2][0] = 1; // reste après la ligne : pas de perfect clear
 
     Jeu jeu = AvecPremiere(TypePiece::I, grille);
     jeu.ChuteRapide();
@@ -106,7 +126,8 @@ void TestLigneEtScore() {
     VERIFIER(jeu.Combo() == 1);
     // 18 cases de chute rapide * 2 + 100 pour la ligne + 50 de combo
     VERIFIER(jeu.Score() == 186);
-    for (int valeur : jeu.Plateau()[cst::HAUTEUR - 1]) VERIFIER(valeur == 0);
+    // La ligne effacée, le bloc du dessus est descendu d'un cran
+    for (size_t x = 0; x < cst::LARGEUR; x++) VERIFIER(jeu.Plateau()[cst::HAUTEUR - 1][x] == (x == 0 ? 1 : 0));
     VERIFIER(!jeu.Perdu());
 
     // Événements pour les effets : chute, verrouillage puis ligne (avec son contenu d'avant effacement)
@@ -175,7 +196,20 @@ void TestGravite() {
     VERIFIER(MinY(jeu.CasesPiece()) == y);
     jeu.MettreAJour(jeu.IntervalleGravite());
     VERIFIER(MinY(jeu.CasesPiece()) == y + 1);
-    VERIFIER(jeu.IntervalleGravite() < 1.f);
+    VERIFIER(jeu.IntervalleGravite() <= 1.f);
+
+    // La gravité s'accélère à chaque niveau, sans palier
+    for (int n = 1; n <= cst::NIVEAU_MAX; n++) {
+        const Jeu lent(1, ParametresPartie{Mode::Marathon, n - 1}), vif(1, ParametresPartie{Mode::Marathon, n});
+        VERIFIER(lent.Niveau() != vif.Niveau() || n > mode::NIVEAU_DEPART_MAX);
+        if (n <= mode::NIVEAU_DEPART_MAX) VERIFIER(vif.IntervalleGravite() < lent.IntervalleGravite());
+    }
+
+    // Niveau rapide : plusieurs cases en une image, jusqu'au sol d'un coup (« 20G »)
+    Jeu vingtG(3, ParametresPartie{Mode::Marathon, mode::NIVEAU_DEPART_MAX});
+    VERIFIER(vingtG.IntervalleGravite() < 1.f / 60.f / 20.f);
+    vingtG.MettreAJour(1.f / 60.f);
+    VERIFIER(Ensemble(vingtG.CasesPiece()) == Ensemble(vingtG.CasesFantome()));
 
     // Cadence régulière : à 60 images/s, 30 intervalles de gravité donnent bien ~30 cases de chute
     Jeu regulier(3);
@@ -265,6 +299,96 @@ void TestDelaiVerrouillage() {
         }
         VERIFIER(pas < 1200); // posée en moins de 120 s de jeu
     }
+}
+
+void TestBareme() {
+    // Ligne simple au niveau 4 : (100 + 50 de combo) × 5 ; chute directe à 2 points par case, quel que soit le niveau
+    Jeu::Grille grille{};
+    for (size_t x = 0; x < cst::LARGEUR; x++)
+        if (x < 3 || x > 6) grille[cst::HAUTEUR - 1][x] = 1;
+    grille[cst::HAUTEUR - 2][0] = 1; // pas de perfect clear
+    Jeu jeu = AvecPremiere(TypePiece::I, grille, ParametresPartie{Mode::Marathon, 4});
+    jeu.ChuteRapide();
+    VERIFIER(jeu.Score() == 18 * 2 + (100 + 50) * 5);
+
+    // Descente douce : 1 point par case
+    Jeu douce(3, ParametresPartie{Mode::Marathon, 9});
+    VERIFIER(douce.DescenteDouce() && douce.Score() == 1);
+
+    // Perfect clear : Tetris qui vide le plateau, 800 + 2 000 + 50 de combo
+    const Jeu::Grille quatre = Dessin({".#########", ".#########", ".#########", ".#########"});
+    Jeu parfait = AvecPremiere(TypePiece::I, quatre);
+    VERIFIER(parfait.Tourner(true));
+    while (parfait.Deplacer(-1)) {}
+    parfait.ChuteRapide();
+    const EvenementJeu* e = EvenementLignes(parfait);
+    VERIFIER(e && e->nbLignes == 4 && e->parfait && !e->dosADos && e->points == 800 + 2000 + 50);
+    VERIFIER(CasesOccupees(parfait) == 0);
+}
+
+void TestTSpin() {
+    // T-spin double : le T, tourné en dernier, se loge pointe en bas sous un surplomb
+    const Jeu::Grille fente = Dessin({
+        "...#......",
+        "###...####",
+        "####.#####",
+    });
+    Jeu jeu = AvecPremiere(TypePiece::T, fente);
+    VERIFIER(jeu.Tourner(true)); // état R, au-dessus de la fente
+    while (jeu.DescenteDouce()) {}
+    VERIFIER(jeu.Tourner(true)); // R -> 2 : la pointe entre dans la fente
+    jeu.ViderEvenements();
+    jeu.ChuteRapide(); // déjà au sol : la dernière action reste la rotation
+    const EvenementJeu* e = EvenementLignes(jeu);
+    VERIFIER(e && e->tspin == TSpin::Complet && e->nbLignes == 2 && e->points == 1200 + 50);
+
+    // Le même geste sans ligne pleine : T-spin seul, 400 points, ni ligne ni combo
+    const Jeu::Grille trouee = Dessin({
+        "...#......",
+        "###...###.",
+        "####.####.",
+    });
+    Jeu seul = AvecPremiere(TypePiece::T, trouee);
+    seul.Tourner(true);
+    while (seul.DescenteDouce()) {}
+    seul.Tourner(true);
+    const long long avant = seul.Score();
+    seul.ViderEvenements();
+    seul.ChuteRapide();
+    e = EvenementLignes(seul);
+    VERIFIER(e && e->tspin == TSpin::Complet && e->nbLignes == 0 && e->points == 400);
+    VERIFIER(seul.Score() == avant + 400 && seul.Lignes() == 0 && seul.Combo() == 0);
+
+    // Un T simplement lâché n'est pas un T-spin
+    Jeu lache = AvecPremiere(TypePiece::T, fente);
+    lache.ChuteRapide();
+    e = EvenementLignes(lache);
+    VERIFIER(!e || e->tspin == TSpin::Aucun);
+
+    // Tetris puis T-spin mini simple : back-to-back, le mini vaut 1,5 fois plus
+    const Jeu::Grille escalier = Dessin({".#########", ".#########", ".#########", ".#########", ".#########"});
+    unsigned graine = 0;
+    while (true) {
+        const Jeu essai(graine, escalier);
+        if (essai.PieceActive() == TypePiece::I && essai.PieceSuivante() == TypePiece::T) break;
+        graine++;
+    }
+    Jeu suite(graine, escalier);
+    VERIFIER(suite.Tourner(true));
+    while (suite.Deplacer(-1)) {}
+    suite.ChuteRapide();
+    e = EvenementLignes(suite);
+    VERIFIER(e && e->nbLignes == 4 && e->tspin == TSpin::Aucun && !e->dosADos && e->points == 800 + 50);
+
+    // Le T à plat contre le mur, tourné dans la fente du coin (deuxième essai SRS) : pointe libre, mini
+    VERIFIER(suite.PieceActive() == TypePiece::T);
+    while (suite.Deplacer(-1)) {}
+    while (suite.DescenteDouce()) {}
+    VERIFIER(suite.Tourner(true));
+    suite.ViderEvenements();
+    suite.ChuteRapide();
+    e = EvenementLignes(suite);
+    VERIFIER(e && e->tspin == TSpin::Mini && e->nbLignes == 1 && e->dosADos && e->points == 200 * 3 / 2 + 50 * 2);
 }
 
 // Faux clavier pour tester le fichier de réglages sans SFML
@@ -550,6 +674,8 @@ int main() {
     TestGravite();
     TestRepetition();
     TestDelaiVerrouillage();
+    TestBareme();
+    TestTSpin();
     TestReglages();
     TestAnalyseRobuste();
     TestModes();

@@ -194,6 +194,17 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
         horloge.restart();
     };
 
+    // Rotation et garde anticipées (IRS/IHS) : actions déjà tenues quand une nouvelle pièce apparaît,
+    // appliquées avant qu'elle ne bouge (aux niveaux rapides, la gravité la pose au sol dans l'image)
+    const auto anticiper = [&] {
+        if (jeu.NumeroPiece() != pieceTraitee && app.reglages.rotationAnticipee && !jeu.Fini()) {
+            if (controles.Tenue(Action::Garder)) jeu.Garder();
+            if (controles.Tenue(Action::TournerHoraire)) jeu.Tourner(true);
+            else if (controles.Tenue(Action::TournerAntiHoraire)) jeu.Tourner(false);
+        }
+        pieceTraitee = jeu.NumeroPiece();
+    };
+
     jeu.DefinirDelaiVerrouillage(static_cast<float>(app.reglages.verrouillageMs) / 1000.f);
 
     while (!jeu.Fini() && !abandon && app.fenetre.isOpen()) {
@@ -259,19 +270,13 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
         }
 
         // Entrées appliquées avant la gravité, dans la même image
+        anticiper(); // pièce apparue pendant les événements (chute directe, garde)
         for (int i = controles.horizontal.MettreAJour(dt); i > 0; i--)
             if (!jeu.Deplacer(controles.direction)) break;
         for (int i = controles.descente.MettreAJour(dt); i > 0; i--)
             if (!jeu.DescenteDouce()) break;
         jeu.MettreAJour(dt);
-
-        // Rotation et garde anticipées (IRS/IHS) : actions déjà tenues quand la nouvelle pièce apparaît
-        if (jeu.NumeroPiece() != pieceTraitee && app.reglages.rotationAnticipee && !jeu.Fini()) {
-            if (controles.Tenue(Action::Garder)) jeu.Garder();
-            if (controles.Tenue(Action::TournerHoraire)) jeu.Tourner(true);
-            else if (controles.Tenue(Action::TournerAntiHoraire)) jeu.Tourner(false);
-        }
-        pieceTraitee = jeu.NumeroPiece();
+        anticiper(); // pièce apparue au verrouillage
 
         effets.Traiter(jeu.Evenements(), app.reglages);
         if (!recordAnnonce && jeu.Score() > record) {

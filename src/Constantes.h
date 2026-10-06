@@ -26,10 +26,10 @@ inline constexpr Point PLATEAU = {(FENETRE_LARGEUR - TUILE * LARGEUR) / 2.f, (FE
 inline constexpr int LIGNES_PAR_NIVEAU = 10;
 inline constexpr int NIVEAU_MAX = 29;
 
-// Gravité : GRAVITE_INITIALE_S * GRAVITE_FACTEUR^niveau, bornée par GRAVITE_MIN_S
-inline constexpr float GRAVITE_INITIALE_S = 0.8f;
-inline constexpr float GRAVITE_FACTEUR = 0.85f;
-inline constexpr float GRAVITE_MIN_S = 0.1f;
+// Gravité du standard : (GRAVITE_BASE - GRAVITE_PENTE * niveau)^niveau secondes par ligne,
+// soit 1 s au niveau 0, 0,04 s au niveau 10 et la chute quasi instantanée (« 20G ») vers le niveau 19
+inline constexpr float GRAVITE_BASE = 0.8f;
+inline constexpr float GRAVITE_PENTE = 0.007f;
 
 inline constexpr float COMBO_DUREE_S = 4.f;
 inline constexpr float COMBO_DISPARITION_S = 0.25f; // fondu du badge quand le combo est perdu

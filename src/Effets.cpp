@@ -14,6 +14,7 @@
 namespace {
 
 constexpr float T = static_cast<float>(cst::TUILE);
+constexpr float LARGEUR_TEXTE_MAX = T * cst::LARGEUR + 16.f; // plateau et son cadre
 
 sf::Vector2f CoinCase(int x, int y) {
     return {cst::PLATEAU.x + T * static_cast<float>(x), cst::PLATEAU.y + T * static_cast<float>(y)};
@@ -132,7 +133,8 @@ void Effets::Traiter(std::span<const EvenementJeu> evenements, const Reglages& r
                 break;
 
             case EvenementJeu::Type::Lignes: {
-                if (secoussesActives) Secouer(e.nbLignes >= 4 ? 7.f : 1.5f * static_cast<float>(e.nbLignes));
+                if (secoussesActives)
+                    Secouer(e.nbLignes >= 4 || e.parfait ? 7.f : 1.5f * static_cast<float>(std::max(1, e.nbLignes)));
                 if (!effetsActifs) break;
 
                 float yMoyen = 0.f;
@@ -154,16 +156,32 @@ void Effets::Traiter(std::span<const EvenementJeu> evenements, const Reglages& r
                                              couleur, Aleatoire(0.45f, 0.8f), Aleatoire(3.f, 5.f));
                     }
                 }
-                yMoyen /= static_cast<float>(std::max(1, e.nbLignes));
+                if (e.nbLignes > 0) {
+                    yMoyen /= static_cast<float>(e.nbLignes);
+                } else { // T-spin sans ligne : le texte part de la pièce
+                    for (const Case& c : e.cases) yMoyen += CoinCase(c.x, c.y).y + T / 2.f;
+                    yMoyen /= static_cast<float>(e.cases.size());
+                }
 
                 const std::array<const char*, 5> NOMS = {"", "", "DOUBLE", "TRIPLE", Tr("TETRIS !", "TETRIS!")};
                 const std::string points = "+" + FormaterNombre(e.points);
                 const sf::Vector2f centre(cst::PLATEAU.x + T * cst::LARGEUR / 2.f, yMoyen);
-                if (e.nbLignes >= 2)
+                if (e.tspin != TSpin::Aucun) {
+                    const std::array<const char*, 4> SUITES = {"", Tr(" SIMPLE", " SINGLE"), " DOUBLE", " TRIPLE"};
+                    AfficherTexte(Utf8(std::format("T-SPIN{}{}  {}", e.tspin == TSpin::Mini ? " MINI" : "",
+                                                   SUITES[static_cast<size_t>(std::min(e.nbLignes, 3))], points)),
+                                  centre, 24, CouleurTuile(piece::Couleur(TypePiece::T)), 1.1f);
+                } else if (e.nbLignes >= 2) {
                     AfficherTexte(Utf8(std::format("{}  {}", NOMS[static_cast<size_t>(std::min(e.nbLignes, 4))], points)), centre,
                                   e.nbLignes >= 4 ? 28 : 22, e.nbLignes >= 4 ? sf::Color::Cyan : sf::Color::White, 1.f);
-                else
+                } else {
                     AfficherTexte(Utf8(points), centre, 18, sf::Color::White, 0.8f);
+                }
+                if (e.dosADos)
+                    AfficherTexte(Utf8("BACK-TO-BACK"), centre - sf::Vector2f(0.f, 30.f), 18, sf::Color(255, 204, 0), 1.f);
+                if (e.parfait)
+                    AfficherTexte(Utf8("PERFECT CLEAR !"), {cst::PLATEAU.x + T * cst::LARGEUR / 2.f, cst::PLATEAU.y + 150.f},
+                                  30, sf::Color(255, 204, 0), 1.6f);
                 break;
             }
 
@@ -270,7 +288,11 @@ void Effets::DessinerTextes(sf::RenderTarget& cible, float echelle) {
         t.texte.setOutlineColor(sf::Color(0, 0, 0, couleur.a));
         t.texte.setOutlineThickness(2.f * echelle);
 
-        PlacerTexte(t.texte, t.taille, {t.depart.x, t.depart.y - 40.f * progression}, echelle, zoom);
+        // Jamais plus large que le plateau : les points grossissent avec le niveau, les noms de T-spin sont longs
+        const sf::Vector2f position(t.depart.x, t.depart.y - 40.f * progression);
+        PlacerTexte(t.texte, t.taille, position, echelle, zoom);
+        const float largeur = t.texte.getGlobalBounds().size.x;
+        if (largeur > LARGEUR_TEXTE_MAX) PlacerTexte(t.texte, t.taille, position, echelle, zoom * LARGEUR_TEXTE_MAX / largeur);
         cible.draw(t.texte);
     }
 }

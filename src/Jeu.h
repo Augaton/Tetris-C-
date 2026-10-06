@@ -12,19 +12,25 @@
 #include <span>
 #include <vector>
 
+// T-spin reconnu au verrouillage d'un T tourné en dernier (règle des trois coins)
+enum class TSpin : std::uint8_t { Aucun, Mini, Complet };
+
 // Ce qui vient de se passer, pour les effets visuels. Taille fixe : pas d'allocation en jeu.
 struct EvenementJeu {
     enum class Type { ChuteRapide, Verrouillage, Lignes, Niveau, Nettoyage }; // Nettoyage : Zen, pile vidée
 
     Type type;
-    Cases cases{};   // ChuteRapide, Verrouillage : cases de la pièce posée
+    Cases cases{};   // ChuteRapide, Verrouillage, Lignes : cases de la pièce posée
     int couleur = 0; // n° de tuile de la pièce
     int distance = 0; // ChuteRapide : lignes parcourues
 
-    int nbLignes = 0;                                                   // Lignes
+    int nbLignes = 0;                                                   // Lignes (0 : T-spin sans ligne)
     std::array<int, 4> lignes{};                                        // indices avant effacement
     std::array<std::array<int, cst::LARGEUR>, 4> contenu{};             // tuiles des lignes effacées
-    long long points = 0;                                               // points gagnés par ces lignes
+    long long points = 0;                                               // points gagnés par ce verrouillage
+    TSpin tspin = TSpin::Aucun;
+    bool dosADos = false; // back-to-back : deuxième effacement difficile d'affilée (Tetris, T-spin)
+    bool parfait = false; // perfect clear : plus aucun bloc sur le plateau
 
     int niveau = 0; // Niveau : nouveau niveau
 };
@@ -153,6 +159,12 @@ private:
     Enregistrement journal;
     void Noter(Commande::Type type, int argument = 0, float valeur = 0.f);
 
+    // T-spin : la dernière action réussie de la pièce est une rotation, avec ce n° d'essai SRS (0 à 4)
+    bool derniereRotation = false;
+    int dernierDecalage = 0;
+    // Le dernier effacement était difficile (Tetris ou T-spin) : le prochain difficile vaut 1,5 fois plus
+    bool dosADosActif = false;
+
     // Verrouillage différé : chaque mouvement réussi au sol relance le délai, dans une limite
     // de REINITIALISATIONS_MAX (remise à zéro si la pièce atteint une ligne plus basse)
     static constexpr int REINITIALISATIONS_MAX = 15;
@@ -175,6 +187,8 @@ private:
     void Apparaitre(TypePiece type);
     TypePiece Avancer(); // retire la prochaine pièce de la file et la complète
     void Verrouiller();
+    TSpin DetecterTSpin() const;
     int EffacerLignes();
-    void AjouterLignes(int nombre);
+    // Points, lignes, niveau et combo d'un verrouillage qui efface `nombre` lignes ou réussit un T-spin
+    void Marquer(int nombre, TSpin tspin, EvenementJeu& evenement);
 };
