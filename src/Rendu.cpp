@@ -414,6 +414,7 @@ void Rendu::DessinerInfos(sf::RenderTarget& cible, const Jeu& jeu, long long sco
             break;
         case Mode::Versus: pied = std::format("VERSUS · {} {}", Tr("IA", "AI"), p.niveauIA); break;
     }
+    if (!titre.empty()) pied = titre;
     DessinerTexte(cible, piedMode, Utf8(pied), 12, {GRILLE.getCenter().x, GRILLE.position.y - 24.f}, echelle, 400.f,
                   theme::ETIQUETTE);
 }
@@ -582,4 +583,42 @@ void Rendu::DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, 
     texteCombo.setFillColor(sf::Color(couleur.r, couleur.g, couleur.b, alpha));
     PlacerTexte(texteCombo, 18, transformation.transformPoint({40.f, 0.f}), echelle, zoom);
     cible.draw(texteCombo);
+}
+
+void DessinerDuel(sf::RenderTarget& cible, std::array<Rendu, 2>& rendus, const Duel& duel, float temps,
+                  const Reglages& reglages, std::array<Effets, 2>& effets, const sf::Font& police) {
+    const sf::View principale = cible.getView();
+    const float largeurCible = static_cast<float>(cible.getSize().x);
+    const float echelleTexte = largeurCible / principale.getSize().x;
+    const float ratioMoitie = principale.getSize().x / 2.f / principale.getSize().y;
+    // Chaque moitié montre toute la disposition d'un joueur (600 × 540 et ses marges)
+    const sf::Vector2f taille = 620.f / ratioMoitie >= 560.f ? sf::Vector2f(620.f, 620.f / ratioMoitie)
+                                                              : sf::Vector2f(560.f * ratioMoitie, 560.f);
+    const float echelle = largeurCible / 2.f / taille.x;
+    for (size_t i = 0; i < 2; i++) {
+        sf::View moitie(principale.getCenter(), taille);
+        moitie.setViewport({{static_cast<float>(i) * 0.5f, 0.f}, {0.5f, 1.f}});
+        cible.setView(moitie);
+        rendus[i].Dessiner(cible, duel.Joueur(i), temps, echelle, reglages, effets[i],
+                           Rival{.jeu = &duel.Joueur(1 - i), .fantome = false, .ecart = std::nullopt});
+    }
+    cible.setView(principale);
+
+    const sf::Vector2f centre = principale.getCenter();
+    sf::RectangleShape separation({2.f, principale.getSize().y});
+    separation.setPosition({centre.x - 1.f, centre.y - principale.getSize().y / 2.f});
+    separation.setFillColor(sf::Color(255, 255, 255, 40));
+    cible.draw(separation);
+
+    // Rappel des touches sous chaque plateau
+    const std::array<sf::String, 2> rappels = {
+        TrU("A D · S · Espace chute · W Q tourner · E garder", "A D · S · Space drop · W Q rotate · E hold"),
+        TrU("← → · ↓ · Entrée chute · ↑ Ctrl tourner · Maj garder", "← → · ↓ · Enter drop · ↑ Ctrl rotate · Shift hold")};
+    sf::Text aide(police);
+    aide.setFillColor(theme::DISCRET);
+    for (size_t i = 0; i < 2; i++) {
+        aide.setString(rappels[i]);
+        PlacerTexteBorne(aide, 12, {centre.x + (static_cast<float>(i) - 0.5f) * 450.f, 531.f}, echelleTexte, 430.f);
+        cible.draw(aide);
+    }
 }

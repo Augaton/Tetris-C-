@@ -2,6 +2,7 @@
 #include "Bilans.h"
 #include "Bot.h"
 #include "Classements.h"
+#include "Duel.h"
 #include "Jeu.h"
 #include "Match.h"
 #include "MeilleurScore.h"
@@ -11,7 +12,6 @@
 #include "Replay.h"
 #include "Sac.h"
 
-#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -19,6 +19,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <random>
 #include <set>
@@ -795,6 +796,31 @@ void TestVersus() {
     VERIFIER(gagne.ObjectifAtteint() && gagne.Fini() && !gagne.Perdu());
 }
 
+void TestDuel() {
+    constexpr float DT = 1.f / 60.f;
+    Duel duel(11);
+    VERIFIER(duel.Joueur(0).PieceActive() == duel.Joueur(1).PieceActive()); // mêmes pièces
+    // Le joueur 1 empile des lignes pleines seul (chute directe) : le joueur 2 reçoit des déchets, pas l'inverse
+    Bot bot(5, 11);
+    int recus = 0;
+    for (int i = 0; i < 20000 && duel.Resultat() == Duel::Issue::EnCours; i++) {
+        bot.Jouer(duel.Joueur(0), DT);
+        duel.MettreAJour(DT);
+        for (const auto& e : duel.Joueur(1).Evenements()) recus += e.type == EvenementJeu::Type::Dechets ? e.nbLignes : 0;
+        VERIFIER(duel.Joueur(0).Stats().lignesEnvoyees >= 0);
+        duel.Joueur(0).ViderEvenements();
+        duel.Joueur(1).ViderEvenements();
+    }
+    VERIFIER(recus > 0);
+    // Le joueur 2 n'a rien fait : il finit par perdre sous les déchets ou sous sa propre pile
+    VERIFIER(duel.Resultat() == Duel::Issue::Joueur1);
+    VERIFIER(duel.Joueur(0).ObjectifAtteint() && !duel.Joueur(1).ObjectifAtteint());
+    // Une fois l'issue connue, plus rien n'avance
+    const int pieces = duel.Joueur(0).Stats().pieces;
+    duel.MettreAJour(DT);
+    VERIFIER(duel.Joueur(0).Stats().pieces == pieces);
+}
+
 void TestMatch() {
     constexpr float DT = 1.f / 60.f;
     const ParametresPartie parametres{.mode = Mode::Versus, .niveauIA = 3};
@@ -1077,6 +1103,7 @@ int main() {
     TestRejouer();
     TestVersus();
     TestMatch();
+    TestDuel();
     TestNiveauxIA();
     TestAscension();
     TestCartes();

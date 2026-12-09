@@ -30,11 +30,11 @@ struct ResumePartie {
 // Menus navigables à la souris, au clavier (flèches, Entrée, Échap) et à la manette
 class Menu {
 public:
-    enum class Choix { Jouer, MenuPrincipal, Quitter };
+    enum class Choix { Jouer, Duel, MenuPrincipal, Quitter };
 
     explicit Menu(Application& application);
 
-    // Jouer (avec les paramètres choisis dans `parametres`) ou Quitter ; donne accès au reste
+    // Jouer (avec les paramètres choisis dans `parametres`), Duel local ou Quitter ; donne accès au reste
     Choix Principal(const Classements& classements, const Bilans& bilans, ParametresPartie& parametres);
 
     // Renvoie true si le joueur abandonne la partie
@@ -50,6 +50,9 @@ public:
 
     // Statistiques et classement ; Jouer = recommencer. `revoir` vide : pas de revisionnage possible.
     Choix FinDePartie(const sf::Texture& scene, const ResumePartie& resume, const std::function<void()>& revoir);
+
+    // Fin d'un duel local : `gagnant` vaut 1 ou 2, 0 pour un nul. Duel = revanche.
+    Choix FinDuel(const sf::Texture& scene, int gagnant);
 
     // Prochain événement de la fenêtre ; les entrées de manette sont traduites en touches de menu
     std::optional<sf::Event> Lire();

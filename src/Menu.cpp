@@ -511,7 +511,7 @@ void Menu::DessinerDansZone(const sf::Texture& texture) {
 // ---------------------------------------------------------------------------------------------
 
 Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans, ParametresPartie& parametres) {
-    Liste liste(app, 232.f, 42.f, 24, 420.f, {true});
+    Liste liste(app, 222.f, 36.f, 22, 420.f, {true});
 
     // Fond animé (tétrominos qui tombent), partagé avec les sous-menus
     Decor decor;
@@ -523,7 +523,7 @@ Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans
 
     const auto remplir = [&] {
         // Reconstruit chaque image : la langue peut changer depuis les options
-        liste.Definir({TrU("Jouer !", "Play!"), TrU("Classements", "Leaderboards"), TrU("Statistiques", "Statistics"),
+        liste.Definir({TrU("Jouer !", "Play!"), TrU("Duel local", "Local duel"), TrU("Classements", "Leaderboards"), TrU("Statistiques", "Statistics"),
                        TrU("Options", "Options"), TrU("Commandes", "Controls"), TrU("Quitter", "Quit")});
     };
     while (app.Ouverte()) {
@@ -537,11 +537,12 @@ Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans
                         return Choix::Jouer;
                     }
                     break;
-                case 1: AfficherClassements(fond, classements); break;
-                case 2: AfficherBilans(fond, bilans); break;
-                case 3: Options(fond); break;
-                case 4: Commandes(fond); break;
-                case 5: return Choix::Quitter;
+                case 1: return Choix::Duel;
+                case 2: AfficherClassements(fond, classements); break;
+                case 3: AfficherBilans(fond, bilans); break;
+                case 4: Options(fond); break;
+                case 5: Commandes(fond); break;
+                case 6: return Choix::Quitter;
                 default: break;
             }
         }
@@ -1246,6 +1247,40 @@ void Menu::CompteARebours(const sf::Texture& scene) {
         app.cible->draw(texte);
         app.Afficher();
     }
+}
+
+Menu::Choix Menu::FinDuel(const sf::Texture& scene, int gagnant) {
+    PreparerFlou(scene);
+    Liste liste(app, 250.f, 52.f, 24, 380.f, {true});
+
+    bool aJour = false;
+    const auto remplir = [&] {
+        liste.Definir({TrU("Revanche", "Rematch"), TrU("Menu principal", "Main menu"), TrU("Quitter", "Quit")});
+    };
+    while (app.Ouverte()) {
+        remplir();
+        while (const std::optional evenement = ProchainEvenement(aJour, liste.EnAnimation())) {
+            if (app.GererEvenement(*evenement)) continue;
+            if (Echap(*evenement)) return Choix::MenuPrincipal;
+            switch (liste.Traiter(*evenement).activee) {
+                case 0: return Choix::Duel;
+                case 1: return Choix::MenuPrincipal;
+                case 2: return Choix::Quitter;
+                default: break;
+            }
+        }
+        if (!app.Ouverte()) break;
+
+        remplir();
+        app.cible->clear(theme::FOND_BAS);
+        DessinerFondFlou();
+        DessinerTitre(gagnant == 0 ? TrU("Égalité", "Draw")
+                                   : TrU("Joueur ", "Player ") + Utf8(std::to_string(gagnant)) + TrU(" gagne !", " wins!"),
+                      120.f);
+        liste.Dessiner();
+        AfficherImage(aJour);
+    }
+    return Choix::Quitter;
 }
 
 Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resume,

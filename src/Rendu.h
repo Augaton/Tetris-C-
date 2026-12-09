@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Duel.h"
 #include "Effets.h"
 #include "Jeu.h"
 #include "Reglages.h"
@@ -8,6 +9,7 @@
 #include <SFML/Graphics.hpp>
 #include <array>
 #include <optional>
+#include <string>
 
 // Partie affichée en miniature à la place des commandes : l'IA du Versus, ou le fantôme de course
 struct Rival {
@@ -25,6 +27,9 @@ public:
 
     // Meilleur score au début de la partie : le score passe en doré quand il est battu
     void DefinirRecord(long long valeur) { record = valeur; }
+
+    // Remplace le nom du mode au-dessus du plateau (duel : « JOUEUR 1 »)
+    void DefinirTitre(std::string valeur) { titre = std::move(valeur); }
 
     // `echelle` = pixels par unité logique, pour des textes nets
     void Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float echelle, const Reglages& reglages,
@@ -64,6 +69,7 @@ private:
     std::array<TexteCache, 3> valeurs = Tableau<TexteCache, 3>(police);
     TexteCache piedMode{police};
     long long record = 0;
+    std::string titre;
 
     // Badge du combo
     sf::Text texteCombo{police}, texteComboLabel{police, "COMBO"};
@@ -92,3 +98,7 @@ private:
     void DessinerRival(sf::RenderTarget& cible, const Rival& rival, float echelle, bool daltonien);
     void DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, float dt, float echelle);
 };
+
+// Duel local : chaque joueur dans sa moitié de la cible, l'autre plateau en miniature, et un rappel des touches
+void DessinerDuel(sf::RenderTarget& cible, std::array<Rendu, 2>& rendus, const Duel& duel, float temps,
+                  const Reglages& reglages, std::array<Effets, 2>& effets, const sf::Font& police);

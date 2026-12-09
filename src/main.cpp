@@ -2,6 +2,7 @@
 #include "Bilans.h"
 #include "Classements.h"
 #include "Constantes.h"
+#include "Duel.h"
 #include "Effets.h"
 #include "Jeu.h"
 #include "Manette.h"
@@ -393,6 +394,128 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     return menu.FinDePartie(app.Capturer(dessiner), resume, revoir);
 }
 
+// Disposition fixe de chaque joueur du duel (clavier partagé) : indépendante des touches réglées pour la partie solo
+struct ToucheDuel {
+    Touche touche;
+    Action action;
+};
+constexpr std::array<ToucheDuel, 7> TOUCHES_DUEL_1 = {{
+    {Touche::A, Action::Gauche}, {Touche::D, Action::Droite}, {Touche::S, Action::DescenteDouce},
+    {Touche::Space, Action::ChuteRapide}, {Touche::W, Action::TournerHoraire}, {Touche::Q, Action::TournerAntiHoraire},
+    {Touche::E, Action::Garder},
+}};
+constexpr std::array<ToucheDuel, 7> TOUCHES_DUEL_2 = {{
+    {Touche::Left, Action::Gauche}, {Touche::Right, Action::Droite}, {Touche::Down, Action::DescenteDouce},
+    {Touche::Enter, Action::ChuteRapide}, {Touche::Up, Action::TournerHoraire}, {Touche::RControl, Action::TournerAntiHoraire},
+    {Touche::RShift, Action::Garder},
+}};
+
+// Duel local : deux plateaux côte à côte, chacun dessiné dans sa moitié de la fenêtre
+Menu::Choix JouerDuel(Application& app, Menu& menu) {
+    Duel duel(std::random_device{}());
+    std::array<Rendu, 2> rendus = {Rendu(app.police), Rendu(app.police)};
+    std::array<Effets, 2> effets = {Effets(app.police), Effets(app.police)};
+    std::array<Controles, 2> controles = {Controles(app.reglages), Controles(app.reglages)};
+    const std::array<const std::array<ToucheDuel, 7>*, 2> dispositions = {&TOUCHES_DUEL_1, &TOUCHES_DUEL_2};
+    for (size_t i = 0; i < 2; i++) {
+        rendus[i].DefinirTitre(std::format("{} {}", Tr("JOUEUR", "PLAYER"), i + 1));
+        rendus[i].DefinirRecord(0);
+        duel.Joueur(i).DefinirDelaiVerrouillage(static_cast<float>(app.reglages.verrouillageMs) / 1000.f);
+    }
+    sf::Clock horloge, animation;
+
+    const auto dessiner = [&](sf::RenderTarget& cible) {
+        DessinerDuel(cible, rendus, duel, animation.getElapsedTime().asSeconds(), app.reglages, effets, app.police);
+    };
+
+    const auto reprendre = [&] {
+        for (Controles& c : controles) c = Controles(app.reglages);
+        menu.CompteARebours(app.Capturer(dessiner));
+        horloge.restart();
+    };
+    reprendre();
+
+    while (duel.Resultat() == Duel::Issue::EnCours && app.fenetre.isOpen()) {
+        const float dt = std::min(horloge.restart().asSeconds(), 0.25f);
+        bool pause = false;
+
+        const auto appliquer = [&](size_t i, Action action, bool appui) {
+            Controles& c = controles[i];
+            Jeu& jeu = duel.Joueur(i);
+            c.tenues[static_cast<size_t>(action)] = appui;
+            if (appui) {
+                switch (action) {
+                    case Action::Gauche:             c.Presser(-1);         break;
+                    case Action::Droite:             c.Presser(1);          break;
+                    case Action::DescenteDouce:      c.descente.Appuyer();  break;
+                    case Action::ChuteRapide:        jeu.ChuteRapide();     break;
+                    case Action::TournerHoraire:     jeu.Tourner(true);     break;
+                    case Action::TournerAntiHoraire: jeu.Tourner(false);    break;
+                    case Action::Garder:             jeu.Garder();          break;
+                    default: break;
+                }
+            } else {
+                switch (action) {
+                    case Action::Gauche:        c.Lacher(-1);           break;
+                    case Action::Droite:        c.Lacher(1);            break;
+                    case Action::DescenteDouce: c.descente.Relacher();  break;
+                    default: break;
+                }
+            }
+        };
+
+        while (const std::optional evenement = app.fenetre.pollEvent()) {
+            if (app.GererEvenement(*evenement)) continue;
+            if (evenement->is<sf::Event::FocusLost>()) {
+                if (!app.fenetre.hasFocus()) pause = true;
+                continue;
+            }
+            const auto* appui = evenement->getIf<sf::Event::KeyPressed>();
+            const auto* relache = evenement->getIf<sf::Event::KeyReleased>();
+            if (!appui && !relache) continue;
+            const Touche touche = appui ? appui->code : relache->code;
+            if (touche == Touche::Escape || touche == Touche::P) {
+                pause = pause || appui;
+                continue;
+            }
+            for (size_t i = 0; i < 2; i++)
+                for (const ToucheDuel& t : *dispositions[i])
+                    if (t.touche == touche) appliquer(i, t.action, appui != nullptr);
+        }
+        if (!app.fenetre.isOpen()) break;
+
+        if (pause) {
+            const bool abandon = menu.Pause(app.Capturer(dessiner));
+            if (abandon) return Menu::Choix::MenuPrincipal;
+            if (app.fenetre.isOpen()) reprendre();
+            continue;
+        }
+
+        for (size_t i = 0; i < 2; i++) {
+            Controles& c = controles[i];
+            Jeu& jeu = duel.Joueur(i);
+            for (int n = c.horizontal.MettreAJour(dt); n > 0; n--)
+                if (!jeu.Deplacer(c.direction)) break;
+            for (int n = c.descente.MettreAJour(dt); n > 0; n--)
+                if (!jeu.DescenteDouce()) break;
+        }
+        duel.MettreAJour(dt);
+        for (size_t i = 0; i < 2; i++) {
+            effets[i].Traiter(duel.Joueur(i).Evenements(), app.reglages);
+            duel.Joueur(i).ViderEvenements();
+            effets[i].MettreAJour(dt);
+        }
+
+        app.fenetre.clear(theme::FOND_BAS);
+        dessiner(app.fenetre);
+        app.Afficher();
+    }
+    if (!app.fenetre.isOpen()) return Menu::Choix::Quitter;
+
+    const int gagnant = duel.Resultat() == Duel::Issue::Joueur1 ? 1 : duel.Resultat() == Duel::Issue::Joueur2 ? 2 : 0;
+    return menu.FinDuel(app.Capturer(dessiner), gagnant);
+}
+
 } // namespace
 
 int main() {
@@ -432,12 +555,20 @@ int main() {
 
     ParametresPartie parametres{app.reglages.mode, app.reglages.niveauDepart};
     bool afficherMenu = true;
+    bool duelDemande = false; // le dernier choix du menu : un duel local plutôt qu'une partie solo
     while (app.fenetre.isOpen()) {
-        if (afficherMenu && menu.Principal(classements, bilans, parametres) == Menu::Choix::Quitter) break;
+        if (afficherMenu) {
+            const Menu::Choix depart = menu.Principal(classements, bilans, parametres);
+            if (depart == Menu::Choix::Quitter) break;
+            duelDemande = depart == Menu::Choix::Duel;
+        }
 
-        const Menu::Choix choix = JouerPartie(app, menu, rendu, classements, cheminClassements, bilans, cheminBilans, parametres);
+        const Menu::Choix choix = duelDemande ? JouerDuel(app, menu)
+                                              : JouerPartie(app, menu, rendu, classements, cheminClassements, bilans, cheminBilans, parametres);
         if (choix == Menu::Choix::Quitter) break;
         afficherMenu = (choix == Menu::Choix::MenuPrincipal);
+        if (choix == Menu::Choix::Duel) duelDemande = true; // revanche
+        else if (choix == Menu::Choix::Jouer) duelDemande = false;
     }
     return EXIT_SUCCESS;
 }

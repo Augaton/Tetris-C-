@@ -113,6 +113,7 @@ add_library(tetris_logique STATIC
     src/Bilans.cpp
     src/Bot.cpp
     src/Classements.cpp
+    src/Duel.cpp
     src/Fichiers.cpp
     src/Jeu.cpp
     src/Match.cpp
