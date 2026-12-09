@@ -12,6 +12,7 @@ Un Tetris en C++20 avec [SFML 3.1](https://www.sfml-dev.org/), pour Linux, Windo
 - **Réglages fins** : délai et vitesse de répétition (DAS/ARR), descente rapide, rotation et garde anticipées (IRS/IHS), limite d'images par seconde.
 - **Classements** : top 10 local par mode, revisionnage de la dernière partie, et **fantôme de course** : la meilleure partie du mode se rejoue en miniature pendant la vôtre, avec l'écart en temps (désactivable dans les options).
 - **Manette** prise en charge, touches et boutons réattribuables.
+- **Sons** : déplacement, rotation, pose, lignes, Tetris, déchets, paliers, victoire et défaite, au volume réglable (ou coupés) dans les options. Les fichiers de `asset/sons` sont sous licence CC0 (voir `asset/sons/LISEZMOI.txt`).
 - **Accessibilité** : palette pour daltoniens, motifs sur les pièces, taille du texte des menus.
 - **Français et anglais**, selon la langue du système.
 
@@ -51,7 +52,7 @@ Il faut :
 
 - CMake 3.28 ou plus récent ;
 - un compilateur C++20 : GCC 13+, Clang 17+ (Xcode 16 sous macOS) ou Visual Studio 2022 ;
-- git et une connexion internet à la première configuration : si SFML 3.1 n'est pas installée, CMake la télécharge et la compile avec le jeu ;
+- git et une connexion internet à la première configuration : si SFML 3.1 n'est pas installée, CMake la télécharge et la compile avec le jeu, avec ses décodeurs audio (Ogg, FLAC, Vorbis, tirés des dépôts officiels de Xiph à des versions fixées) ; aucun paquet audio à installer, le jeu se sert du son du système au lancement ;
 - sous Linux, les bibliothèques de développement suivantes.
 
 ```sh

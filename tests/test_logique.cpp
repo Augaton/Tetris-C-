@@ -446,17 +446,19 @@ void TestReglages() {
 
     // Manette, accessibilité, langue, mode : lecture et aller-retour
     const Reglages divers = reglages::Analyser("manette.gauche = Right, A\ndaltonien = oui\nmotifs = oui\ntaille_texte = 120\n"
-                                               "langue = en\nmode = sprint\nniveau_depart = 50\nniveau_ia = 9\nfantome_course = non\nrotation_anticipee = oui\n",
+                                               "langue = en\nmode = sprint\nniveau_depart = 50\nniveau_ia = 9\nfantome_course = non\nvolume_sons = 75\nrotation_anticipee = oui\n",
                                                Reglages{}, CodeTest);
     VERIFIER(divers.Boutons(Action::Gauche)[0] == 2 && divers.Boutons(Action::Gauche)[1] == 3);
     VERIFIER(divers.ActionDe(3) == Action::Gauche); // trouvé dans la table de la manette
     VERIFIER(divers.daltonien && divers.motifs && divers.tailleTexte == 115 && divers.rotationAnticipee);
     VERIFIER(divers.langue == Langue::Anglais && divers.mode == Mode::Sprint && divers.niveauDepart == mode::NIVEAU_DEPART_MAX);
     VERIFIER(divers.niveauIA == mode::NIVEAU_IA_MAX && !divers.fantomeCourse && Reglages{}.fantomeCourse);
+    VERIFIER(divers.volumeSons == 75 && Reglages{}.volumeSons == 50);
+    VERIFIER(reglages::Analyser("volume_sons = 900\n", Reglages{}, CodeTest).volumeSons == 100);
     const Reglages diversRelu = reglages::Analyser(reglages::Serialiser(divers, NomTest), Reglages{}, CodeTest);
     VERIFIER(diversRelu.manette == divers.manette && diversRelu.langue == divers.langue && diversRelu.mode == divers.mode);
     VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart && diversRelu.niveauIA == divers.niveauIA &&
-             diversRelu.fantomeCourse == divers.fantomeCourse);
+             diversRelu.fantomeCourse == divers.fantomeCourse && diversRelu.volumeSons == divers.volumeSons);
     VERIFIER(!desactives.mouvementsFluides && !desactives.synchroVerticale);
     // Une valeur écrite avec son commentaire de fin de ligne se relit (limite_images en porte un)
     Reglages cadence;

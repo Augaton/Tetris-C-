@@ -119,6 +119,7 @@ void Reglages::ReinitialiserOptions() {
     verrouillageMs = defaut.verrouillageMs;
     fantome = defaut.fantome;
     fantomeCourse = defaut.fantomeCourse;
+    volumeSons = defaut.volumeSons;
     mouvementsFluides = defaut.mouvementsFluides;
     synchroVerticale = defaut.synchroVerticale;
     limiteImages = defaut.limiteImages;
@@ -170,6 +171,7 @@ Reglages Analyser(const std::string& contenu, const Reglages& defauts, const Nom
         else if (cle == "verrouillage_ms") nombre(r.verrouillageMs, Reglages::BORNES_VERROUILLAGE);
         else if (cle == "fantome") booleen(r.fantome);
         else if (cle == "fantome_course") booleen(r.fantomeCourse);
+        else if (cle == "volume_sons") nombre(r.volumeSons, Reglages::BORNES_VOLUME);
         else if (cle == "mouvements_fluides") booleen(r.mouvementsFluides);
         else if (cle == "synchro_verticale") booleen(r.synchroVerticale);
         else if (cle == "limite_images") {
@@ -218,6 +220,7 @@ std::string Serialiser(const Reglages& r, const CodeVersNom& nomTouche) {
            << "verrouillage_ms = " << r.verrouillageMs << '\n'
            << "fantome = " << (r.fantome ? "oui" : "non") << '\n'
            << "fantome_course = " << (r.fantomeCourse ? "oui" : "non") << '\n'
+           << "volume_sons = " << r.volumeSons << '\n'
            << "mouvements_fluides = " << (r.mouvementsFluides ? "oui" : "non") << '\n'
            << "synchro_verticale = " << (r.synchroVerticale ? "oui" : "non") << '\n'
            << "limite_images = " << r.limiteImages << "  # 0 = automatique\n"

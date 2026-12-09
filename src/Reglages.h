@@ -42,6 +42,7 @@ struct Reglages {
     static constexpr Bornes BORNES_DESCENTE{0, 200, 5};
     static constexpr Bornes BORNES_VERROUILLAGE{0, 1000, 50};
     static constexpr Bornes BORNES_LIMITE_IMAGES{0, 500, 1}; // 0 = automatique
+    static constexpr Bornes BORNES_VOLUME{0, 100, 10};         // % ; 0 = sons coupés
     static constexpr Bornes BORNES_TAILLE_TEXTE{100, 130, 15}; // % de la taille des textes des menus
 
     int dasMs = 170;
@@ -49,6 +50,7 @@ struct Reglages {
     int descenteDouceMs = 50;
     int verrouillageMs = 500;
     bool fantome = true;
+    int volumeSons = 50; // % ; 0 = sons coupés
     bool fantomeCourse = true; // course contre la meilleure partie enregistrée du mode
     bool mouvementsFluides = true; // la pièce glisse d'une case à l'autre au lieu de sauter
     bool synchroVerticale = true;  // désactivée : latence plus faible, déchirures possibles

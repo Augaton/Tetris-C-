@@ -1,0 +1,13 @@
+Sons du jeu
+===========
+
+Source : « Sound effects Pack 2 » de phoenix1291 (SwissArcadeGameEntertainment), OpenGameArt.org
+         https://opengameart.org/content/sound-effects-pack-2
+Licence : CC0 1.0 (domaine public) d'après la page de l'œuvre, consultée le 2026-12-09.
+          L'attribution n'est pas obligatoire ; l'auteur la demande aimablement.
+          Le pack ne contient pas de fichier de licence : la page est la seule preuve.
+
+Fichiers retenus (WAV, 44,1 kHz, mono, 16 bits), renommés selon leur usage :
+  deplacer = Blip 4      tourner  = Blip 1      garder  = Blip 8     poser   = Hit 8
+  lignes   = Coins 3     tetris   = Powerup 5   dechets = Hit 3      palier  = Powerup 9
+  special  = Powerup 1   victoire = 1up 10      defaite = Lose 8

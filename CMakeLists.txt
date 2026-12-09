@@ -21,7 +21,7 @@ option(TETRIS_NATIF "Optimiser pour le processeur de cette machine (-march=nativ
 option(TETRIS_DURCISSEMENT "Options de compilation durcies (protection de pile, vérifications de la bibliothèque standard...)" ON)
 
 # SFML 3 : celle du système si elle est assez récente, sinon téléchargée (archive vérifiée) et compilée avec le jeu
-set(TETRIS_SFML_COMPOSANTS Graphics Window System)
+set(TETRIS_SFML_COMPOSANTS Audio Graphics Window System)
 if(WIN32)
     list(APPEND TETRIS_SFML_COMPOSANTS Main) # WinMain de l'exécutable sans console
 endif()
@@ -41,7 +41,9 @@ FetchContent_Declare(SFML
 block()
     # Seulement les modules utiles, en bibliothèques statiques : aucune bibliothèque SFML à livrer avec le jeu
     set(BUILD_SHARED_LIBS OFF)
-    set(SFML_BUILD_AUDIO OFF)
+    set(SFML_BUILD_AUDIO ON)
+    # Ogg, FLAC et Vorbis (décodeurs de SFML Audio) sont compilés avec elle : aucun paquet à installer
+    set(SFML_USE_SYSTEM_DEPS OFF)
     set(SFML_BUILD_NETWORK OFF)
     FetchContent_MakeAvailable(SFML)
     if(SFML_FOUND)
@@ -137,10 +139,11 @@ add_executable(Tetris WIN32
     src/Palette.cpp
     src/Rendu.cpp
     src/Ressources.cpp
+    src/Son.cpp
     src/Texte.cpp
     src/Touches.cpp
 )
-target_link_libraries(Tetris PRIVATE tetris_logique SFML::Graphics SFML::Window SFML::System)
+target_link_libraries(Tetris PRIVATE tetris_logique SFML::Audio SFML::Graphics SFML::Window SFML::System)
 if(WIN32)
     target_link_libraries(Tetris PRIVATE SFML::Main)
 endif()
