@@ -153,7 +153,9 @@ Reglages Analyser(const std::string& contenu, const Reglages& defauts, const Nom
         const size_t egal = ligne.find('=');
         if (egal == std::string_view::npos) continue;
         const std::string_view cle = Nettoyer(ligne.substr(0, egal));
-        const std::string_view valeur = Nettoyer(ligne.substr(egal + 1));
+        std::string_view valeur = Nettoyer(ligne.substr(egal + 1));
+        // Commentaire en fin de ligne : « limite_images = 144  # 0 = automatique » est écrit ainsi par Serialiser
+        if (const size_t diese = valeur.find('#'); diese != std::string_view::npos) valeur = Nettoyer(valeur.substr(0, diese));
 
         auto nombre = [&](int& champ, const Bornes& bornes) {
             if (auto v = Entier(valeur)) champ = bornes.Limiter(*v);

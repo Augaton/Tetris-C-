@@ -458,6 +458,11 @@ void TestReglages() {
     VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart && diversRelu.niveauIA == divers.niveauIA &&
              diversRelu.fantomeCourse == divers.fantomeCourse);
     VERIFIER(!desactives.mouvementsFluides && !desactives.synchroVerticale);
+    // Une valeur écrite avec son commentaire de fin de ligne se relit (limite_images en porte un)
+    Reglages cadence;
+    cadence.limiteImages = 144;
+    VERIFIER(reglages::Analyser(reglages::Serialiser(cadence, NomTest), Reglages{}, CodeTest).limiteImages == 144);
+    VERIFIER(reglages::Analyser("das_ms = 120 # a la main\n", Reglages{}, CodeTest).dasMs == 120);
     VERIFIER(relu.touches == r.touches);
 
     // Une touche ne peut servir qu'à une action
