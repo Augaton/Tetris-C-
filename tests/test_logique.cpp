@@ -11,6 +11,7 @@
 #include "Replay.h"
 #include "Sac.h"
 
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -595,6 +596,12 @@ void TestBilans() {
     stats.comboMax = 3;
     stats.lignesParType = {0, 0, 0, 0};
     b.AjouterPartie(Mode::Marathon, stats, 4, 30.f);
+    {   // durée infinie ou NaN : ni comportement indéfini ni total hors bornes
+        Bilans c;
+        c.AjouterPartie(Mode::Zen, stats, 1, std::numeric_limits<float>::infinity());
+        c.AjouterPartie(Mode::Zen, stats, 1, std::numeric_limits<float>::quiet_NaN());
+        VERIFIER(c.Du(Mode::Zen).tempsMs <= Bilans::LIMITE);
+    }
     b.AjouterPartie(Mode::Sprint, Statistiques{}, 0, 12.f); // aucune pièce posée : ne compte pas
     const BilanMode& m = b.Du(Mode::Marathon);
     VERIFIER(m.parties == 2 && m.lignes == 24 && m.pieces == 50 && m.tempsMs == 120500 && m.tetris == 4 && m.comboMax == 5);

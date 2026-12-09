@@ -42,7 +42,7 @@ void Bilans::AjouterPartie(Mode mode, const Statistiques& stats, int lignes, flo
     Ajouter(b.parties, 1);
     Ajouter(b.lignes, lignes);
     Ajouter(b.pieces, stats.pieces);
-    Ajouter(b.tempsMs, std::llround(static_cast<double>(std::max(0.f, secondes)) * 1000.0));
+    Ajouter(b.tempsMs, std::llround(static_cast<double>(std::clamp(secondes, 0.f, 1e9f)) * 1000.0));
     Ajouter(b.tetris, stats.lignesParType[3]);
     b.comboMax = std::max(b.comboMax, stats.comboMax);
 }
