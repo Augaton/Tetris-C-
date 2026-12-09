@@ -1,13 +1,17 @@
 // Tests de la logique du jeu, sans fenêtre ni SFML
+#include "Bot.h"
 #include "Classements.h"
 #include "Jeu.h"
+#include "Match.h"
 #include "MeilleurScore.h"
 #include "Piece.h"
 #include "Reglages.h"
 #include "Repetition.h"
+#include "Replay.h"
 #include "Sac.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -442,15 +446,16 @@ void TestReglages() {
 
     // Manette, accessibilité, langue, mode : lecture et aller-retour
     const Reglages divers = reglages::Analyser("manette.gauche = Right, A\ndaltonien = oui\nmotifs = oui\ntaille_texte = 120\n"
-                                               "langue = en\nmode = sprint\nniveau_depart = 50\nrotation_anticipee = oui\n",
+                                               "langue = en\nmode = sprint\nniveau_depart = 50\nniveau_ia = 9\nrotation_anticipee = oui\n",
                                                Reglages{}, CodeTest);
     VERIFIER(divers.Boutons(Action::Gauche)[0] == 2 && divers.Boutons(Action::Gauche)[1] == 3);
     VERIFIER(divers.ActionDe(3) == Action::Gauche); // trouvé dans la table de la manette
     VERIFIER(divers.daltonien && divers.motifs && divers.tailleTexte == 115 && divers.rotationAnticipee);
     VERIFIER(divers.langue == Langue::Anglais && divers.mode == Mode::Sprint && divers.niveauDepart == mode::NIVEAU_DEPART_MAX);
+    VERIFIER(divers.niveauIA == mode::NIVEAU_IA_MAX);
     const Reglages diversRelu = reglages::Analyser(reglages::Serialiser(divers, NomTest), Reglages{}, CodeTest);
     VERIFIER(diversRelu.manette == divers.manette && diversRelu.langue == divers.langue && diversRelu.mode == divers.mode);
-    VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart);
+    VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart && diversRelu.niveauIA == divers.niveauIA);
     VERIFIER(!desactives.mouvementsFluides && !desactives.synchroVerticale);
     VERIFIER(relu.touches == r.touches);
 
@@ -660,6 +665,255 @@ void TestMeilleurScore() {
     fs::remove_all(dossier);
 }
 
+// Rejoue un journal sur un Jeu neuf et compare l'état final
+void VerifierRejeu(const Jeu& original) {
+    const Enregistrement& journal = original.Journal();
+    VERIFIER(journal.complet && journal.commandes.size() > 100);
+    Jeu copie(journal.graine, journal.parametres);
+    for (const Commande& c : journal.commandes) copie.Rejouer(c);
+    VERIFIER(copie.Score() == original.Score() && copie.Lignes() == original.Lignes());
+    VERIFIER(copie.Plateau() == original.Plateau() && copie.Temps() == original.Temps());
+    VERIFIER(copie.Perdu() == original.Perdu() && copie.ObjectifAtteint() == original.ObjectifAtteint());
+    VERIFIER(copie.DechetsEnAttente() == original.DechetsEnAttente());
+    VERIFIER(copie.Ascension().palier == original.Ascension().palier && copie.Ascension().cartes == original.Ascension().cartes);
+}
+
+void TestVersus() {
+    // Tetris vertical dans la colonne 9 ; un bloc isolé empêche le perfect clear
+    Jeu::Grille quatre = Dessin({"#########.", "#########.", "#########.", "#########."});
+    quatre[cst::HAUTEUR - 5][0] = 1;
+    const auto tetris = [&](int enAttente) {
+        Jeu jeu = AvecPremiere(TypePiece::I, quatre, ParametresPartie{.mode = Mode::Versus});
+        jeu.RecevoirDechets(enAttente, 2);
+        VERIFIER(jeu.DechetsEnAttente() == enAttente);
+        VERIFIER(jeu.Tourner(true));
+        while (jeu.Deplacer(1)) {}
+        jeu.ChuteRapide();
+        return jeu;
+    };
+    const Jeu libre = tetris(0);
+    VERIFIER(EvenementLignes(libre) && EvenementLignes(libre)->attaque == 4 && libre.Stats().lignesEnvoyees == 4);
+    // Les lignes effacées annulent d'abord les déchets en attente
+    const Jeu partielle = tetris(3);
+    VERIFIER(EvenementLignes(partielle)->attaque == 1 && partielle.DechetsEnAttente() == 0);
+    const Jeu totale = tetris(6);
+    VERIFIER(EvenementLignes(totale)->attaque == 0 && totale.DechetsEnAttente() == 2);
+    // Et ils ne montent pas quand la pose efface quelque chose
+    VERIFIER(totale.Plateau()[cst::HAUTEUR - 1][0] != cst::TUILE_DECHET);
+
+    // Une pose qui n'efface rien fait monter les déchets, avec le trou à la colonne reçue
+    Jeu monte = AvecPremiere(TypePiece::O, {}, ParametresPartie{.mode = Mode::Versus});
+    monte.RecevoirDechets(3, 4);
+    monte.ChuteRapide();
+    VERIFIER(monte.DechetsEnAttente() == 0);
+    for (size_t y = cst::HAUTEUR - 3; y < cst::HAUTEUR; y++)
+        for (size_t x = 0; x < cst::LARGEUR; x++) VERIFIER(monte.Plateau()[y][x] == (x == 4 ? 0 : cst::TUILE_DECHET));
+    bool signale = false;
+    for (const auto& e : monte.Evenements()) signale |= e.type == EvenementJeu::Type::Dechets && e.nbLignes == 3;
+    VERIFIER(signale);
+
+    // Plus de DECHETS_MAX lignes en attente à la fois
+    Jeu plafond(1, ParametresPartie{.mode = Mode::Versus});
+    plafond.RecevoirDechets(15, 0);
+    plafond.RecevoirDechets(15, 0);
+    VERIFIER(plafond.DechetsEnAttente() == cst::DECHETS_MAX);
+
+    // Victoire : la partie s'arrête sans défaite
+    Jeu gagne(1, ParametresPartie{.mode = Mode::Versus});
+    gagne.DeclarerVictoire();
+    VERIFIER(gagne.ObjectifAtteint() && gagne.Fini() && !gagne.Perdu());
+}
+
+void TestMatch() {
+    constexpr float DT = 1.f / 60.f;
+    const ParametresPartie parametres{.mode = Mode::Versus, .niveauIA = 3};
+
+    // Deux parties de même graine donnent la même IA ; une IA plus forte pose plus vite
+    const auto piecesAvecNiveau = [&](int niveau) {
+        Match match(9, niveau);
+        Jeu joueur(9, parametres);
+        for (int i = 0; i < 1500; i++) {
+            match.MettreAJour(joueur, DT);
+            joueur.ViderEvenements();
+        }
+        return match.Adversaire().Stats().pieces;
+    };
+    VERIFIER(piecesAvecNiveau(3) == piecesAvecNiveau(3));
+    VERIFIER(piecesAvecNiveau(1) > 0 && piecesAvecNiveau(5) > piecesAvecNiveau(1));
+
+    // Joueur et IA jouent : les déchets passent d'un plateau à l'autre, et le journal du joueur les rejoue
+    Match match(7, 3);
+    Bot joueurBot(4, 7);
+    Jeu joueur(7, parametres);
+    joueur.ActiverEnregistrement();
+    int recus = 0;
+    for (int i = 0; i < 12000 && !joueur.Fini(); i++) {
+        joueurBot.Jouer(joueur, DT);
+        joueur.MettreAJour(DT);
+        match.MettreAJour(joueur, DT);
+        for (const auto& e : joueur.Evenements()) recus += e.type == EvenementJeu::Type::Dechets ? e.nbLignes : 0;
+        joueur.ViderEvenements();
+    }
+    VERIFIER(joueur.Stats().pieces > 20 && match.Adversaire().Stats().pieces > 20);
+    VERIFIER(recus > 0 || joueur.Stats().lignesEnvoyees > 0 || match.Adversaire().Stats().lignesEnvoyees > 0);
+    VerifierRejeu(joueur);
+}
+
+void TestAscension() {
+    // Deux lignes à ouverture de 2 cases sous quatre lignes à ouverture d'1 case : un I puis un O font 6 lignes,
+    // l'objectif du premier palier
+    Jeu::Grille grille = Dessin({"#########.", "#########.", "#########.", "#########.", "####..####", "####..####"});
+    unsigned graine = 0;
+    for (;; graine++) {
+        const Jeu essai(graine, grille, ParametresPartie{.mode = Mode::Ascension});
+        if (essai.PieceActive() == TypePiece::I && essai.PieceSuivante() == TypePiece::O) break;
+    }
+    Jeu jeu(graine, grille, ParametresPartie{.mode = Mode::Ascension});
+    VERIFIER(jeu.Ascension().palier == 1 && jeu.Ascension().ObjectifPalier() == 6);
+    VERIFIER(jeu.Tourner(true));
+    while (jeu.Deplacer(1)) {}
+    jeu.ChuteRapide();
+    VERIFIER(jeu.Lignes() == 4 && !jeu.ChoixEnAttente());
+    jeu.ChuteRapide(); // le O comble les deux dernières lignes
+    VERIFIER(jeu.Lignes() == 6 && jeu.ChoixEnAttente());
+
+    // La partie attend : ni action ni temps qui passe
+    const float temps = jeu.Temps();
+    jeu.MettreAJour(5.f);
+    VERIFIER(jeu.Temps() == temps && !jeu.Deplacer(1) && !jeu.Fini());
+
+    // Trois cartes distinctes ; le choix donne le palier suivant et applique la carte
+    const auto& propositions = jeu.Ascension().proposees;
+    VERIFIER(propositions[0] != propositions[1] && propositions[1] != propositions[2] && propositions[0] != propositions[2]);
+    const Carte choisie = propositions[1];
+    const long long scoreAvant = jeu.Score();
+    jeu.ChoisirCarte(1);
+    VERIFIER(!jeu.ChoixEnAttente() && jeu.Ascension().palier == 2 && jeu.Ascension().Exemplaires(choisie) == 1);
+    VERIFIER(jeu.Ascension().pourcentScore == 100 + carte::BonusScore(choisie) && jeu.Ascension().lignesPalier == 0);
+    VERIFIER(jeu.Ascension().ObjectifPalier() == 7 && jeu.Score() == scoreAvant);
+    jeu.MettreAJour(0.1f);
+    VERIFIER(jeu.Temps() > temps); // le temps repart
+
+    // Un choix hors attente est sans effet
+    jeu.ChoisirCarte(0);
+    VERIFIER(jeu.Ascension().palier == 2);
+
+    // Partie jouée par l'IA, avec un choix à chaque palier : le journal rejoue cartes et déchets piégés
+    constexpr float DT = 1.f / 60.f;
+    Bot bot(5, 3);
+    Jeu longue(42, ParametresPartie{.mode = Mode::Ascension});
+    longue.ActiverEnregistrement();
+    for (int i = 0; i < 30000 && !longue.Fini(); i++) {
+        if (longue.ChoixEnAttente()) longue.ChoisirCarte(i % static_cast<int>(CARTES_PROPOSEES));
+        bot.Jouer(longue, DT);
+        longue.MettreAJour(DT);
+        longue.ViderEvenements();
+    }
+    VERIFIER(longue.Ascension().palier >= 3);
+    VerifierRejeu(longue);
+}
+
+void TestCartes() {
+    const auto avec = [](Carte voulue) {
+        // Une graine dont la première proposition contient la carte voulue, sur un terrain à 6 lignes prêtes
+        const Jeu::Grille grille = Dessin({"#########.", "#########.", "#########.", "#########.", "####..####", "####..####"});
+        for (unsigned graine = 0;; graine++) {
+            Jeu jeu(graine, grille, ParametresPartie{.mode = Mode::Ascension});
+            if (jeu.PieceActive() != TypePiece::I || jeu.PieceSuivante() != TypePiece::O) continue;
+            jeu.Tourner(true);
+            while (jeu.Deplacer(1)) {}
+            jeu.ChuteRapide();
+            jeu.ChuteRapide();
+            const auto& p = jeu.Ascension().proposees;
+            for (size_t i = 0; i < p.size(); i++)
+                if (p[i] == voulue) {
+                    jeu.ChoisirCarte(static_cast<int>(i));
+                    return jeu;
+                }
+        }
+    };
+
+    const Jeu frein = avec(Carte::Frein);
+    VERIFIER(frein.Ascension().decalageGravite == -cst::DECALAGE_GRAVITE_CARTE);
+    const Jeu surregime = avec(Carte::Surregime);
+    VERIFIER(surregime.IntervalleGravite() < frein.IntervalleGravite());
+    const Jeu filet = avec(Carte::Filet);
+    VERIFIER(filet.Ascension().filets == 1);
+    const Jeu brouillard = avec(Carte::Brouillard);
+    VERIFIER(brouillard.SuivantesVisibles() == static_cast<size_t>(cst::SUIVANTES_BROUILLARD));
+    VERIFIER(brouillard.Ascension().pourcentScore == 150);
+    const Jeu sansOmbre = avec(Carte::SansOmbre);
+    VERIFIER(sansOmbre.PieceFantomeMasquee());
+    const Jeu vertige = avec(Carte::Vertige);
+    VERIFIER(vertige.Ascension().pourcentScore == 200 && vertige.Retournement() == 0.f);
+
+    // Double réserve : deux emplacements
+    Jeu doubleReserve = avec(Carte::DoubleReserve);
+    doubleReserve.Garder();
+    VERIFIER(doubleReserve.PieceGardee() && !doubleReserve.PieceGardeeSeconde());
+
+    // Il y a toujours au moins CARTES_PROPOSEES cartes à proposer
+    int cumulables = 0;
+    for (int i = 0; i < NB_CARTES; i++) cumulables += carte::Cumulable(static_cast<Carte>(i)) ? 1 : 0;
+    VERIFIER(cumulables >= static_cast<int>(CARTES_PROPOSEES));
+}
+
+void TestBot() {
+    // Le coup choisi est une pose réelle, à tous les niveaux
+    for (int niveau = mode::NIVEAU_IA_MIN; niveau <= mode::NIVEAU_IA_MAX; niveau++) {
+        const auto graine = static_cast<unsigned>(niveau);
+        std::mt19937 hasard(graine);
+        const Jeu jeu(graine, ParametresPartie{.mode = Mode::Versus});
+        const auto coup = ia::Choisir(jeu, ia::ProfilDe(niveau), hasard);
+        VERIFIER(coup.has_value());
+    }
+    // Une partie sans fin de l'IA de niveau 5 : plus de 100 pièces posées avant de perdre, sans rien de hors bornes
+    Bot bot(5, 11);
+    Jeu jeu(11, ParametresPartie{.mode = Mode::Versus});
+    for (int i = 0; i < 20000 && !jeu.Fini(); i++) {
+        bot.Jouer(jeu, 1.f / 60.f);
+        jeu.MettreAJour(1.f / 60.f);
+        jeu.ViderEvenements();
+    }
+    VERIFIER(jeu.Stats().pieces > 100);
+}
+
+void TestReplay() {
+    constexpr float DT = 1.f / 60.f;
+    Bot bot(4, 5);
+    Jeu jeu(5, ParametresPartie{.mode = Mode::Marathon});
+    jeu.ActiverEnregistrement();
+    for (int i = 0; i < 6000 && !jeu.Fini(); i++) {
+        bot.Jouer(jeu, DT);
+        jeu.MettreAJour(DT);
+        jeu.ViderEvenements();
+    }
+    const EntreeClassement resultat{jeu.Score(), jeu.Lignes(), static_cast<int>(std::lround(jeu.Temps() * 1000.f)), ""};
+    const std::string contenu = replay::Serialiser(jeu.Journal(), resultat);
+
+    const auto relue = replay::Analyser(contenu);
+    VERIFIER(relue.has_value());
+    if (relue) {
+        VERIFIER(relue->resultat.score == resultat.score && relue->journal.commandes.size() == jeu.Journal().commandes.size());
+        VERIFIER(static_cast<int>(relue->tempsLignes.size()) == jeu.Lignes());
+        // Le fantôme, rejoué jusqu'à la fin, retrouve le résultat
+        Fantome fantome(*relue);
+        fantome.Avancer(1e9f);
+        VERIFIER(fantome.Partie().Score() == jeu.Score());
+    }
+
+    // Fichier tronqué, résultat falsifié, octet corrompu, bêtises : rejetés
+    VERIFIER(!replay::Analyser(contenu.substr(0, contenu.size() - 3)));
+    VERIFIER(!replay::Analyser(""));
+    VERIFIER(!replay::Analyser("TETRISR1"));
+    EntreeClassement faux = resultat;
+    faux.score += 1;
+    VERIFIER(!replay::Analyser(replay::Serialiser(jeu.Journal(), faux)));
+    std::string abime = contenu;
+    abime[contenu.size() / 2] = static_cast<char>(abime[contenu.size() / 2] ^ 0x5A);
+    VERIFIER(!replay::Analyser(abime) || replay::Analyser(abime)->resultat.score == resultat.score);
+}
+
 } // namespace
 
 int main() {
@@ -680,6 +934,12 @@ int main() {
     TestAnalyseRobuste();
     TestModes();
     TestRejouer();
+    TestVersus();
+    TestMatch();
+    TestAscension();
+    TestCartes();
+    TestBot();
+    TestReplay();
     TestClassements();
     TestClassementsRobustes();
     TestMeilleurScore();
