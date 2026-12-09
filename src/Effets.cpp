@@ -201,6 +201,35 @@ void Effets::Traiter(std::span<const EvenementJeu> evenements, const Reglages& r
                               {cst::PLATEAU.x + T * cst::LARGEUR / 2.f, cst::PLATEAU.y + 110.f}, 30,
                               sf::Color(255, 204, 0), 1.3f);
                 break;
+
+            case EvenementJeu::Type::Dechets:
+                if (secoussesActives) Secouer(4.f);
+                if (!effetsActifs) break;
+                AfficherTexte(Utf8(std::format("{} +{}", Tr("DÉCHETS", "GARBAGE"), e.nbLignes)),
+                              {cst::PLATEAU.x + T * cst::LARGEUR / 2.f, cst::PLATEAU.y + 150.f}, 24, sf::Color(255, 90, 70),
+                              1.0f);
+                break;
+
+            case EvenementJeu::Type::Palier:
+                if (!effetsActifs) break;
+                AfficherTexte(Utf8(std::format("{}{}", Tr("PALIER ", "TIER "), e.niveau)),
+                              {cst::PLATEAU.x + T * cst::LARGEUR / 2.f, cst::PLATEAU.y + 110.f}, 30,
+                              sf::Color(255, 204, 0), 1.3f);
+                break;
+
+            case EvenementJeu::Type::Filet:
+                if (secoussesActives) Secouer(6.f);
+                if (!effetsActifs) break;
+                for (int y = 0; y < cst::HAUTEUR / 2; y++)
+                    AjouterEclat({CoinCase(0, y), {T * static_cast<float>(cst::LARGEUR), T}}, 0.45f, true);
+                AfficherTexte(TrU("FILET !", "SAFETY NET!"),
+                              {cst::PLATEAU.x + T * cst::LARGEUR / 2.f, cst::PLATEAU.y + 180.f}, 24, sf::Color(86, 180, 233), 1.3f);
+                break;
+
+            // Réservés au son : aucun effet visuel
+            case EvenementJeu::Type::Deplacement:
+            case EvenementJeu::Type::Rotation:
+            case EvenementJeu::Type::Garde: break;
         }
     }
 }

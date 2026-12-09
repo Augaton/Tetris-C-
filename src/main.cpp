@@ -4,6 +4,7 @@
 #include "Effets.h"
 #include "Jeu.h"
 #include "Manette.h"
+#include "Match.h"
 #include "MeilleurScore.h"
 #include "Menu.h"
 #include "Rendu.h"
@@ -166,8 +167,12 @@ void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistreme
 
 Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements& classements,
                         const std::filesystem::path& cheminClassements, const ParametresPartie& parametres) {
-    Jeu jeu(std::random_device{}(), parametres);
+    const unsigned graine = std::random_device{}();
+    Jeu jeu(graine, parametres);
     jeu.ActiverEnregistrement();
+    // Versus : l'IA reçoit les mêmes pièces que le joueur
+    std::optional<Match> match;
+    if (parametres.mode == Mode::Versus) match.emplace(graine, parametres.niveauIA);
     Effets effets(app.police);
 
     // Record à battre (le Sprint se joue au temps : pas de score doré)
@@ -182,7 +187,8 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     int pieceTraitee = jeu.NumeroPiece();
 
     const auto dessiner = [&](sf::RenderTarget& cible) {
-        rendu.Dessiner(cible, jeu, animation.getElapsedTime().asSeconds(), app.Echelle(), app.reglages, effets);
+        rendu.Dessiner(cible, jeu, animation.getElapsedTime().asSeconds(), app.Echelle(), app.reglages, effets,
+                       match ? &match->Adversaire() : nullptr);
     };
 
     // Après une pause ou un refus d'abandon : réglages éventuellement modifiés, touches relâchées, 3-2-1
@@ -277,6 +283,7 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
             if (!jeu.DescenteDouce()) break;
         jeu.MettreAJour(dt);
         anticiper(); // pièce apparue au verrouillage
+        if (match) match->MettreAJour(jeu, dt); // avant ViderEvenements : lit les attaques de cette image
 
         effets.Traiter(jeu.Evenements(), app.reglages);
         if (!recordAnnonce && jeu.Score() > record) {
@@ -285,6 +292,14 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
         }
         jeu.ViderEvenements();
         effets.MettreAJour(dt);
+
+        // Ascension : palier franchi, la partie attend le choix d'une carte
+        if (jeu.ChoixEnAttente()) {
+            const sf::Texture& scene = app.Capturer(dessiner);
+            jeu.ChoisirCarte(menu.ChoisirCarte(scene, jeu.Ascension()));
+            if (app.fenetre.isOpen()) reprendre();
+            continue;
+        }
 
         app.fenetre.clear(theme::FOND_BAS);
         dessiner(app.fenetre);
@@ -299,11 +314,14 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     resume.objectifAtteint = jeu.ObjectifAtteint();
     resume.score = jeu.Score();
     resume.lignes = jeu.Lignes();
-    resume.niveau = jeu.Niveau();
+    resume.niveau = parametres.mode == Mode::Ascension ? jeu.Ascension().palier : jeu.Niveau();
     resume.temps = jeu.Temps();
     resume.stats = jeu.Stats();
 
-    const bool classable = parametres.mode == Mode::Sprint ? jeu.ObjectifAtteint() : jeu.Score() > 0;
+    // Versus n'a pas de classement : seule la victoire compte
+    const bool classable = parametres.mode == Mode::Versus ? false
+                           : parametres.mode == Mode::Sprint ? jeu.ObjectifAtteint()
+                                                              : jeu.Score() > 0;
     if (classable) {
         const EntreeClassement entree{jeu.Score(), jeu.Lignes(), static_cast<int>(std::lround(jeu.Temps() * 1000.f)),
                                       classements::DateActuelle()};

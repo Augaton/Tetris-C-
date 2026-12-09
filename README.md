@@ -6,7 +6,7 @@ Un Tetris en C++20 avec [SFML 3.1](https://www.sfml-dev.org/), pour Linux, Windo
 
 ## Fonctionnalités
 
-- **Quatre modes** : Marathon (niveau de départ au choix), Sprint 40 lignes, Ultra 2 minutes, Zen (sans gravité ni défaite).
+- **Six modes** : Marathon (niveau de départ au choix), Sprint 40 lignes, Ultra 2 minutes, Zen (sans gravité ni défaite), **Ascension** (paliers de lignes, avec une carte à choisir entre deux paliers : bonus, ou pacte qui durcit la partie et multiplie le score) et **Versus** (contre une IA à 5 niveaux : les lignes effacées envoient des déchets à l'adversaire, et inversement ; sans classement).
 - **Règles modernes** : rotations SRS avec décalages contre les murs, pièce gardée, pièce fantôme, tirage par sacs de 7, délai de verrouillage limité à 15 relances.
 - **Barème du standard** : points multipliés par le niveau, T-spins (et mini), back-to-back, perfect clear, combos ; gravité qui accélère jusqu'à la chute instantanée.
 - **Réglages fins** : délai et vitesse de répétition (DAS/ARR), descente rapide, rotation et garde anticipées (IRS/IHS), limite d'images par seconde.

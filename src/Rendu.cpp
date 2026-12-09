@@ -72,7 +72,7 @@ constexpr Quad Rect(float x, float y, float l, float h) {
 }
 
 const std::vector<Quad>& Motif(int tuile) {
-    static const std::array<std::vector<Quad>, 8> motifs = {{
+    static const std::array<std::vector<Quad>, 9> motifs = {{
         {},
         {Rect(6, 6, 6, 6)},                                                            // T : carré plein
         {Rect(4, 8, 10, 2)},                                                           // Z : barre horizontale
@@ -81,8 +81,9 @@ const std::vector<Quad>& Motif(int tuile) {
         {Rect(4, 7.5f, 3, 3), Rect(11, 7.5f, 3, 3)},                                   // I : deux points
         {Rect(4, 8, 10, 2), Rect(8, 4, 2, 4), Rect(8, 10, 2, 4)},                      // L : plus
         {Quad{{{4, 5}, {5, 4}, {14, 13}, {13, 14}}}, Quad{{{13, 4}, {14, 5}, {5, 14}, {4, 13}}}}, // J : croix
+        {},                                                                            // déchet : uni
     }};
-    return motifs[static_cast<size_t>(std::clamp(tuile, 0, 7))];
+    return motifs[static_cast<size_t>(std::clamp(tuile, 0, 8))];
 }
 
 // Couleur du badge selon le palier (couleurs des pièces, pour rester cohérent avec le jeu)
@@ -106,6 +107,8 @@ Rendu::Rendu(const sf::Font& policeTexte) : police(policeTexte) {
     motifs.clear();
     formes.resize(30 * 4 * (NB_SUIVANTES + 1) + 6 * 24 * 5);
     formes.clear();
+    miniature.resize(6 * (cst::LARGEUR * cst::HAUTEUR + 4));
+    miniature.clear();
 
     for (TexteCache& c : etiquettes) c.texte.setLetterSpacing(2.2f);
     piedMode.texte.setLetterSpacing(2.2f);
@@ -146,7 +149,7 @@ void Rendu::PrechargerGlyphes(float echelle) {
 
 void Rendu::AjouterBloc(sf::VertexArray& sommets, int couleur, sf::FloatRect zone, sf::Color teinte, bool daltonien,
                         bool avecMotif) {
-    couleur = std::clamp(couleur, 1, 7);
+    couleur = std::clamp(couleur, 1, cst::TUILE_DECHET);
     formes::AjouterMino(sommets, zone, palette::Tuile(couleur, daltonien), teinte);
 
     if (!motifsActifs || !avecMotif) return;
@@ -206,6 +209,10 @@ void Rendu::DessinerPlateau(sf::RenderTarget& cible, const Jeu& jeu, float temps
     // Le plateau et ses effets tremblent ensemble ; le reste de l'interface reste fixe
     sf::RenderStates etats;
     etats.transform.translate(effets.Secousse());
+    // Vertige : le plateau se retourne par une symétrie verticale autour de son centre
+    const float retournement = jeu.Retournement();
+    if (retournement > 0.f)
+        etats.transform.translate(GRILLE.getCenter()).scale({1.f, 1.f - 2.f * retournement}).translate(-GRILLE.getCenter());
     plateau.clear();
     motifs.clear();
     motifsActifs = reglages.motifs;
@@ -240,6 +247,13 @@ void Rendu::DessinerPlateau(sf::RenderTarget& cible, const Jeu& jeu, float temps
                      {255, static_cast<std::uint8_t>(40.f * (1.f - danger)), 0,
                       static_cast<std::uint8_t>(150.f + 105.f * danger * pulsation)});
 
+    // Déchets en attente : barre rouge le long du plateau, une case par ligne
+    if (jeu.DechetsEnAttente() > 0) {
+        const float hauteur = T * static_cast<float>(std::min(jeu.DechetsEnAttente(), cst::HAUTEUR));
+        AjouterRectangle(plateau, {{ORIGINE.x - 11.f, ORIGINE.y + GRILLE.size.y - hauteur}, {5.f, hauteur}},
+                         {255, static_cast<std::uint8_t>(70.f + 60.f * pulsation), 60});
+    }
+
     // Blocs posés
     const Jeu::Grille& grille = jeu.Plateau();
     for (size_t y = 0; y < grille.size(); y++)
@@ -263,7 +277,7 @@ void Rendu::DessinerPlateau(sf::RenderTarget& cible, const Jeu& jeu, float temps
         const sf::Vector2f decalage = (positionAffichee - position) * T;
 
         const int couleur = piece::Couleur(jeu.PieceActive());
-        if (reglages.fantome) {
+        if (reglages.fantome && !jeu.PieceFantomeMasquee()) {
             // Fantôme qui respire légèrement ; il suit la pièce horizontalement
             const auto alpha = static_cast<std::uint8_t>(90.f + (reglages.effets ? 25.f * std::sin(temps * 5.f) : 0.f));
             for (const Case& c : jeu.CasesFantome())
@@ -289,14 +303,21 @@ void Rendu::DessinerApercus(sf::RenderTarget& cible, const Jeu& jeu, const Regla
     const bool daltonien = reglages.daltonien;
 
     // Pièce en réserve, grisée tant qu'elle ne peut pas être reprise
-    AjouterApercu(jeu.PieceGardee(), {CADRE_RESERVE.getCenter().x, CADRE_RESERVE.position.y + 62.f}, 18.f,
-                  jeu.GardeUtilisee() ? sf::Color(120, 120, 120) : sf::Color::White, daltonien);
+    const sf::Color teinteGarde = jeu.GardeUtilisee() ? sf::Color(120, 120, 120) : sf::Color::White;
+    if (jeu.Ascension().A(Carte::DoubleReserve)) {
+        const float x = CADRE_RESERVE.getCenter().x;
+        AjouterApercu(jeu.PieceGardee(), {x - 38.f, CADRE_RESERVE.position.y + 62.f}, 14.f, teinteGarde, daltonien);
+        AjouterApercu(jeu.PieceGardeeSeconde(), {x + 38.f, CADRE_RESERVE.position.y + 62.f}, 14.f, teinteGarde, daltonien);
+    } else {
+        AjouterApercu(jeu.PieceGardee(), {CADRE_RESERVE.getCenter().x, CADRE_RESERVE.position.y + 62.f}, 18.f, teinteGarde,
+                      daltonien);
+    }
 
     // File des suivantes : la prochaine en grand, les autres plus petites
     const auto suivantes = jeu.Suivantes();
     const float x = CADRE_SUIVANTES.getCenter().x;
     AjouterApercu(suivantes.front(), {x, CADRE_SUIVANTES.position.y + 62.f}, 18.f, sf::Color::White, daltonien);
-    for (size_t i = 1; i < suivantes.size(); i++)
+    for (size_t i = 1; i < jeu.SuivantesVisibles(); i++)
         AjouterApercu(suivantes[i], {x, CADRE_SUIVANTES.position.y + 115.f + 44.f * static_cast<float>(i - 1)}, 14.f,
                       sf::Color::White, daltonien);
 
@@ -354,6 +375,15 @@ void Rendu::DessinerInfos(sf::RenderTarget& cible, const Jeu& jeu, long long sco
             etiquette = TrU("PIÈCES", "PIECES");
             valeur = FormaterNombre(jeu.Stats().pieces);
             break;
+        case Mode::Ascension:
+            etiquette = TrU("PALIER", "TIER");
+            valeur = std::to_string(jeu.Ascension().palier);
+            progression = static_cast<float>(jeu.Ascension().lignesPalier) / static_cast<float>(jeu.Ascension().ObjectifPalier());
+            break;
+        case Mode::Versus:
+            etiquette = TrU("ENVOYÉES", "SENT");
+            valeur = FormaterNombre(jeu.Stats().lignesEnvoyees);
+            break;
     }
     DessinerTexte(cible, etiquettes[4], etiquette, 12, {gauche, haut + 162.f}, echelle, largeurMax, theme::ETIQUETTE);
     DessinerTexte(cible, valeurs[2], Utf8(valeur), 22, {gauche, haut + 188.f}, echelle, largeurMax, couleur);
@@ -377,6 +407,12 @@ void Rendu::DessinerInfos(sf::RenderTarget& cible, const Jeu& jeu, long long sco
         case Mode::Sprint: pied = std::format("SPRINT {}{}", p.sprintLignes, Tr(" LIGNES", " LINES")); break;
         case Mode::Ultra:  pied = Tr("ULTRA · 2 MINUTES", "ULTRA · 2 MINUTES"); break;
         case Mode::Zen:    pied = "ZEN"; break;
+        case Mode::Ascension:
+            pied = std::format("ASCENSION · {} {}%", Tr("SCORE", "SCORE"), jeu.Ascension().pourcentScore);
+            if (jeu.AvantRetournement() > 0.f && jeu.AvantRetournement() < 3.f)
+                pied += std::format(" · {} {}", Tr("VERTIGE DANS", "DIZZY IN"), static_cast<int>(std::ceil(jeu.AvantRetournement())));
+            break;
+        case Mode::Versus: pied = std::format("VERSUS · {} {}", Tr("IA", "AI"), p.niveauIA); break;
     }
     DessinerTexte(cible, piedMode, Utf8(pied), 12, {GRILLE.getCenter().x, GRILLE.position.y - 24.f}, echelle, 400.f,
                   theme::ETIQUETTE);
@@ -407,7 +443,7 @@ void Rendu::DessinerCommandes(sf::RenderTarget& cible, const Reglages& reglages,
 }
 
 void Rendu::Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float echelle, const Reglages& reglages,
-                     Effets& effets) {
+                     Effets& effets, const Jeu* adversaire) {
     const float dt = std::clamp(temps - dernierTemps, 0.f, 0.1f);
     dernierTemps = temps;
     if (echelle != echellePrechargee) PrechargerGlyphes(echelle);
@@ -425,9 +461,50 @@ void Rendu::Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float
     const long long scoreArrondi = scoreReel - scoreAffiche < 1.0 ? jeu.Score() : static_cast<long long>(scoreAffiche);
 
     DessinerInfos(cible, jeu, scoreArrondi, echelle);
-    DessinerCommandes(cible, reglages, echelle);
+    if (adversaire)
+        DessinerAdversaire(cible, *adversaire, echelle, reglages.daltonien);
+    else
+        DessinerCommandes(cible, reglages, echelle);
     DessinerCombo(cible, jeu, temps, dt, echelle);
     effets.DessinerTextes(cible, echelle);
+}
+
+// Versus : plateau miniature de l'IA dans l'encadré des commandes, avec son score et ses déchets en attente
+void Rendu::DessinerAdversaire(sf::RenderTarget& cible, const Jeu& adversaire, float echelle, bool daltonien) {
+    const sf::FloatRect& cadre = CADRE_COMMANDES;
+    constexpr float C = 5.f; // côté d'une case
+    const sf::Vector2f origine(cadre.position.x + 14.f, cadre.position.y + 26.f);
+
+    DessinerTexte(cible, etiquettes[5], TrU("ADVERSAIRE", "OPPONENT"), 12, {cadre.getCenter().x, cadre.position.y + 14.f},
+                  echelle, cadre.size.x - 20.f, theme::ETIQUETTE);
+
+    miniature.clear();
+    AjouterRectangle(miniature, {origine, {C * cst::LARGEUR, C * cst::HAUTEUR}}, theme::PLATEAU);
+    const Jeu::Grille& grille = adversaire.Plateau();
+    for (size_t y = 0; y < grille.size(); y++)
+        for (size_t x = 0; x < grille[y].size(); x++)
+            if (grille[y][x] != 0)
+                AjouterRectangle(miniature, {origine + sf::Vector2f(C * static_cast<float>(x), C * static_cast<float>(y)), {C, C}},
+                                 palette::Tuile(grille[y][x], daltonien));
+    if (!adversaire.Fini())
+        for (const Case& c : adversaire.CasesPiece())
+            AjouterRectangle(miniature, {origine + sf::Vector2f(C * static_cast<float>(c.x), C * static_cast<float>(c.y)), {C, C}},
+                             palette::Tuile(piece::Couleur(adversaire.PieceActive()), daltonien));
+    cible.draw(miniature);
+
+    const float x = origine.x + C * cst::LARGEUR + 14.f, largeur = cadre.position.x + cadre.size.x - 10.f - x;
+    DessinerTexte(cible, actionsCommandes[0], Utf8("SCORE"), 12, {x, cadre.position.y + 40.f}, echelle, largeur,
+                  theme::DISCRET, Alignement::Gauche);
+    DessinerTexte(cible, actionsCommandes[1], Utf8(FormaterNombre(adversaire.Score())), 14, {x, cadre.position.y + 58.f},
+                  echelle, largeur, theme::TEXTE, Alignement::Gauche);
+    DessinerTexte(cible, actionsCommandes[2], TrU("DÉCHETS", "GARBAGE"), 12, {x, cadre.position.y + 82.f}, echelle, largeur,
+                  theme::DISCRET, Alignement::Gauche);
+    DessinerTexte(cible, actionsCommandes[3], Utf8(std::to_string(adversaire.DechetsEnAttente())), 14,
+                  {x, cadre.position.y + 100.f}, echelle, largeur,
+                  adversaire.DechetsEnAttente() > 0 ? theme::ALERTE : theme::TEXTE, Alignement::Gauche);
+    if (adversaire.Perdu())
+        DessinerTexte(cible, actionsCommandes[4], TrU("ÉLIMINÉE", "DEFEATED"), 12, {x, cadre.position.y + 118.f}, echelle,
+                      largeur, theme::ALERTE, Alignement::Gauche);
 }
 
 void Rendu::DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, float dt, float echelle) {

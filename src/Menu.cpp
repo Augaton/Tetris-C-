@@ -287,9 +287,9 @@ sf::String OuiNon(bool valeur) {
     return valeur ? TrU("Oui", "On") : TrU("Non", "Off");
 }
 
-// Couleur associée à chaque mode : Marathon cyan, Sprint vert, Ultra orange, Zen violet
+// Couleur associée à chaque mode : Marathon cyan, Sprint vert, Ultra orange, Zen violet, Ascension jaune, Versus rouge
 sf::Color CouleurMode(Mode m, bool daltonien) {
-    constexpr std::array<int, NB_MODES> TUILES = {5, 3, 6, 1};
+    constexpr std::array<int, NB_MODES> TUILES = {5, 3, 6, 1, 4, 2};
     return palette::Tuile(TUILES[static_cast<size_t>(m)], daltonien);
 }
 
@@ -299,6 +299,53 @@ sf::String NomMode(Mode m) {
         case Mode::Sprint:   return Utf8("Sprint");
         case Mode::Ultra:    return Utf8("Ultra");
         case Mode::Zen:      return Utf8("Zen");
+        case Mode::Ascension: return Utf8("Ascension");
+        case Mode::Versus:   return Utf8("Versus");
+    }
+    return {};
+}
+
+sf::String NomCarte(Carte c) {
+    switch (c) {
+        case Carte::Frein:          return TrU("Frein", "Brake");
+        case Carte::Filet:          return TrU("Filet", "Safety net");
+        case Carte::DoubleReserve:  return TrU("Double réserve", "Double hold");
+        case Carte::SacBeni:        return TrU("Sac béni", "Blessed bag");
+        case Carte::Sursis:         return TrU("Sursis", "Reprieve");
+        case Carte::Brouillard:     return TrU("Brouillard", "Fog");
+        case Carte::SansOmbre:      return TrU("Sans ombre", "No shadow");
+        case Carte::Vertige:        return TrU("Vertige", "Vertigo");
+        case Carte::RangeesPiegees: return TrU("Rangées piégées", "Trapped rows");
+        case Carte::Surregime:      return TrU("Surrégime", "Overdrive");
+    }
+    return {};
+}
+
+sf::String DescriptionCarte(Carte c) {
+    switch (c) {
+        case Carte::Frein:
+            return TrU("Gravité de 3 niveaux plus lente.", "Gravity 3 levels slower.");
+        case Carte::Filet:
+            return TrU("Une fois : au lieu de perdre, la moitié haute du plateau est balayée.",
+                       "Once: instead of losing, the top half of the board is swept away.");
+        case Carte::DoubleReserve:
+            return TrU("Deux emplacements de réserve.", "Two hold slots.");
+        case Carte::SacBeni:
+            return TrU("Une barre de plus dans chaque sac.", "One more I piece in every bag.");
+        case Carte::Sursis:
+            return TrU("Délai de verrouillage augmenté de moitié.", "Lock delay increased by half.");
+        case Carte::Brouillard:
+            return TrU("Seulement 2 pièces visibles dans la file.", "Only 2 upcoming pieces are visible.");
+        case Carte::SansOmbre:
+            return TrU("Plus de pièce fantôme.", "No more ghost piece.");
+        case Carte::Vertige:
+            return TrU("Le plateau se retourne par moments (prévenu 3 s avant).",
+                       "The board flips upside down at times (warned 3 s ahead).");
+        case Carte::RangeesPiegees:
+            return TrU("Une rangée de déchets monte à intervalles réguliers.",
+                       "A row of garbage rises at regular intervals.");
+        case Carte::Surregime:
+            return TrU("Gravité de 3 niveaux plus rapide.", "Gravity 3 levels faster.");
     }
     return {};
 }
@@ -515,7 +562,7 @@ Menu::Choix Menu::Principal(const Classements& classements, ParametresPartie& pa
 }
 
 std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classements& classements) {
-    Liste liste(app, 180.f, 50.f, 20, 640.f, {true});
+    Liste liste(app, 150.f, 42.f, 20, 640.f, {true});
     liste.Selectionner(static_cast<int>(app.reglages.mode));
     Reglages& r = app.reglages;
 
@@ -526,6 +573,8 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             Utf8(std::format("Sprint · {}", mode::SPRINT_LIGNES)) + TrU(" lignes", " lines"),
             Utf8("Ultra · 2 minutes"),
             Utf8("Zen"),
+            Utf8("Ascension"),
+            Utf8("Versus · ") + TrU("niveau de l'IA : ", "AI level: ") + Utf8(std::format("< {} >", r.niveauIA)),
             TrU("Retour", "Back"),
         });
     };
@@ -539,12 +588,16 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             // Gauche/droite sur Marathon : niveau de départ
             if (res.delta != 0 && liste.Selection() == 0)
                 r.niveauDepart = std::clamp(r.niveauDepart + res.delta, 0, mode::NIVEAU_DEPART_MAX);
+            if (res.delta != 0 && liste.Selection() == static_cast<int>(Mode::Versus))
+                r.niveauIA = std::clamp(r.niveauIA + res.delta, mode::NIVEAU_IA_MIN, mode::NIVEAU_IA_MAX);
             if (res.activee < 0) continue;
             if (res.activee == NB_MODES) return std::nullopt;
 
             r.mode = static_cast<Mode>(res.activee);
             app.SauverReglages(); // mémorise le dernier mode choisi
-            return ParametresPartie{r.mode, r.mode == Mode::Marathon ? r.niveauDepart : 0};
+            return ParametresPartie{.mode = r.mode,
+                                    .niveauDepart = r.mode == Mode::Marathon ? r.niveauDepart : 0,
+                                    .niveauIA = r.niveauIA};
         }
         if (!app.fenetre.isOpen()) break;
 
@@ -555,6 +608,10 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             {"Faites 40 lignes le plus vite possible.", "Clear 40 lines as fast as you can."},
             {"Marquez un maximum de points en 2 minutes.", "Score as many points as you can in 2 minutes."},
             {"Sans gravité ni défaite : jouez à votre rythme.", "No gravity, no game over: play at your own pace."},
+            {"Franchissez des paliers et choisissez une carte : bonus, ou pacte qui rapporte plus de points.",
+             "Clear tiers and pick a card: a bonus, or a pact that scores more points."},
+            {"Affrontez une IA : vos lignes lui envoient des déchets, et inversement.",
+             "Face an AI: your lines send it garbage, and the other way round."},
         }};
 
         app.fenetre.clear(theme::FOND_BAS);
@@ -565,7 +622,10 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             const Mode m = static_cast<Mode>(liste.Selection());
             const auto& [fr, en] = descriptions[static_cast<size_t>(m)];
             DessinerTexte(TrU(fr, en), 17, 455.f, GRIS);
-            DessinerTexte(TexteRecord(m, classements.Premier(m)), 19, 490.f, JAUNE);
+            if (m == Mode::Versus)
+                DessinerTexte(TrU("Sans classement : gagnez la partie", "Not ranked: just win the match"), 19, 490.f, JAUNE);
+            else
+                DessinerTexte(TexteRecord(m, classements.Premier(m)), 19, 490.f, JAUNE);
         }
         AfficherImage(aJour);
     }
@@ -573,7 +633,9 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
 }
 
 void Menu::AfficherClassements(const Fond& fond, const Classements& classements) {
-    int onglet = static_cast<int>(app.reglages.mode);
+    // Versus n'a pas de classement : l'onglet de départ est alors le premier
+    int onglet = static_cast<int>(app.reglages.mode) < NB_MODES_CLASSES ? static_cast<int>(app.reglages.mode) : 0;
+    constexpr float LARGEUR_ONGLET = 120.f;
     constexpr std::array colonnes = {215.f, 355.f, 490.f, 625.f};
 
     bool aJour = false;
@@ -585,17 +647,17 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
                     case Touche::Escape:
                     case Touche::Enter:
                     case Touche::Backspace: return;
-                    case Touche::Left:  onglet = (onglet + NB_MODES - 1) % NB_MODES; break;
-                    case Touche::Right: onglet = (onglet + 1) % NB_MODES; break;
+                    case Touche::Left:  onglet = (onglet + NB_MODES_CLASSES - 1) % NB_MODES_CLASSES; break;
+                    case Touche::Right: onglet = (onglet + 1) % NB_MODES_CLASSES; break;
                     default: break;
                 }
             } else if (const auto* molette = evenement->getIf<sf::Event::MouseWheelScrolled>()) {
-                if (molette->delta != 0.f) onglet = (onglet + (molette->delta > 0.f ? NB_MODES - 1 : 1)) % NB_MODES;
+                if (molette->delta != 0.f) onglet = (onglet + (molette->delta > 0.f ? NB_MODES_CLASSES - 1 : 1)) % NB_MODES_CLASSES;
             } else if (const auto* clic = evenement->getIf<sf::Event::MouseButtonPressed>()) {
                 // Clic sur un onglet pour le choisir, ailleurs pour revenir
                 const sf::Vector2f p = app.fenetre.mapPixelToCoords(clic->position);
                 if (std::abs(p.y - 100.f) < 20.f && std::abs(p.x - CENTRE_X) < 300.f)
-                    onglet = std::clamp(static_cast<int>((p.x - (CENTRE_X - 300.f)) / 150.f), 0, NB_MODES - 1);
+                    onglet = std::clamp(static_cast<int>((p.x - (CENTRE_X - 300.f)) / LARGEUR_ONGLET), 0, NB_MODES_CLASSES - 1);
                 else
                     return;
             }
@@ -610,7 +672,7 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
         const auto& table = classements.Table(m);
         formes.clear();
         AjouterCarte(formes, {{170.f, 126.f}, {560.f, 374.f}});
-        formes::AjouterRectangleArrondi(formes, {{CENTRE_X - 290.f + 150.f * static_cast<float>(onglet), 85.f}, {130.f, 30.f}},
+        formes::AjouterRectangleArrondi(formes, {{CENTRE_X - 295.f + LARGEUR_ONGLET * static_cast<float>(onglet), 85.f}, {LARGEUR_ONGLET - 10.f, 30.f}},
                                         15.f, Attenuer(CouleurMode(m, app.reglages.daltonien), 0.4f));
         for (size_t i = 0; i < table.size(); i += 2)
             formes::AjouterRectangleArrondi(formes, {{182.f, 168.f + 31.f * static_cast<float>(i)}, {536.f, 28.f}}, 8.f,
@@ -618,9 +680,9 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
         app.fenetre.draw(formes);
         DessinerTitre(TrU("Classements", "Leaderboards"), 45.f);
 
-        for (int i = 0; i < NB_MODES; i++)
-            DessinerTexte(NomMode(static_cast<Mode>(i)), 18, {CENTRE_X - 225.f + 150.f * static_cast<float>(i), 100.f},
-                          i == onglet ? theme::TEXTE : GRIS, 120.f);
+        for (int i = 0; i < NB_MODES_CLASSES; i++)
+            DessinerTexte(NomMode(static_cast<Mode>(i)), 18, {CENTRE_X - 240.f + LARGEUR_ONGLET * static_cast<float>(i), 100.f},
+                          i == onglet ? theme::TEXTE : GRIS, LARGEUR_ONGLET - 14.f);
 
         const std::array<sf::String, 4> entetes = {Utf8("#"), m == Mode::Sprint ? TrU("TEMPS", "TIME") : Utf8("SCORE"),
                                                    TrU("LIGNES", "LINES"), Utf8("DATE")};
@@ -986,6 +1048,50 @@ bool Menu::Pause(const sf::Texture& scene) {
     return false;
 }
 
+int Menu::ChoisirCarte(const sf::Texture& scene, const EtatAscension& etat) {
+    PreparerFlou(scene);
+    const Fond fond{[&] { DessinerFondFlou(); }, false};
+
+    Liste liste(app, 190.f, 56.f, 22, 560.f);
+    bool aJour = false;
+    const auto remplir = [&] {
+        std::vector<sf::String> lignes;
+        for (const Carte c : etat.proposees) {
+            sf::String ligne = NomCarte(c);
+            if (carte::EstPacte(c))
+                ligne += TrU(" · PACTE +", " · PACT +") + Utf8(std::format("{} %", carte::BonusScore(c)));
+            else if (etat.A(c)) ligne += Utf8(std::format(" ×{}", etat.Exemplaires(c) + 1));
+            lignes.push_back(ligne);
+        }
+        liste.Definir(std::move(lignes));
+    };
+    while (app.fenetre.isOpen()) {
+        remplir();
+        while (const std::optional evenement = ProchainEvenement(aJour, liste.EnAnimation())) {
+            if (app.GererEvenement(*evenement)) continue;
+            // Pas d'Échap : la partie attend un choix
+            const Liste::Resultat res = liste.Traiter(*evenement);
+            if (res.activee >= 0) return res.activee;
+        }
+        if (!app.fenetre.isOpen()) break;
+
+        remplir();
+        app.fenetre.clear(theme::FOND_BAS);
+        fond.dessiner();
+        DessinerTitre(TrU("Palier ", "Tier ") + Utf8(std::to_string(etat.palier)) + TrU(" franchi", " cleared"), 80.f);
+        DessinerTexte(TrU("Choisissez une carte pour la suite de la partie", "Pick a card for the rest of the game"), 17, 135.f,
+                      GRIS);
+        liste.Dessiner();
+        const Carte choisie = etat.proposees[static_cast<size_t>(liste.Selection())];
+        DessinerTexte(DescriptionCarte(choisie), 17, 410.f, theme::TEXTE);
+        if (carte::EstPacte(choisie))
+            DessinerTexte(TrU("Un pacte durcit la partie mais multiplie le score.", "A pact makes the game harder but multiplies your score."),
+                          15, 440.f, JAUNE);
+        AfficherImage(aJour);
+    }
+    return 0;
+}
+
 void Menu::CompteARebours(const sf::Texture& scene) {
     const float duree = 3.f * cst::COMPTE_A_REBOURS_S;
     sf::Clock horloge;
@@ -1069,6 +1175,8 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
         if (m == Mode::Sprint && resume.objectifAtteint) titre = TrU("Sprint terminé !", "Sprint complete!");
         if (m == Mode::Ultra && resume.objectifAtteint) titre = TrU("Temps écoulé !", "Time's up!");
         if (m == Mode::Zen) titre = TrU("Session zen terminée", "Zen session over");
+        if (m == Mode::Ascension) titre = TrU("Ascension terminée", "Ascension over");
+        if (m == Mode::Versus) titre = resume.objectifAtteint ? TrU("Victoire !", "Victory!") : TrU("Défaite", "Defeat");
 
         // Résultat principal : temps en Sprint réussi, score sinon
         sf::String principal;
@@ -1080,7 +1188,10 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
 
         sf::String classement;
         sf::Color couleurClassement = sf::Color::White;
-        if (resume.rang == 0) {
+        if (m == Mode::Versus) {
+            classement = TrU("Niveau de l'IA : ", "AI level: ") + Utf8(std::to_string(resume.parametres.niveauIA));
+            couleurClassement = GRIS;
+        } else if (resume.rang == 0) {
             classement = TrU("Nouveau record !", "New record!");
             couleurClassement = JAUNE;
         } else if (resume.rang > 0) {
@@ -1096,8 +1207,10 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
         const float pps = resume.temps > 0.f ? static_cast<float>(s.pieces) / resume.temps : 0.f;
         const std::array<std::pair<sf::String, sf::String>, 8> statistiques = {{
             {TrU("LIGNES", "LINES"), Utf8(FormaterNombre(resume.lignes))},
-            m == Mode::Marathon ? std::pair{TrU("NIVEAU", "LEVEL"), Utf8(std::to_string(resume.niveau))}
-                                : std::pair{Utf8("MODE"), NomMode(m)},
+            m == Mode::Marathon  ? std::pair{TrU("NIVEAU", "LEVEL"), Utf8(std::to_string(resume.niveau))}
+            : m == Mode::Ascension ? std::pair{TrU("PALIER", "TIER"), Utf8(std::to_string(resume.niveau))}
+            : m == Mode::Versus    ? std::pair{TrU("ENVOYÉES", "SENT"), Utf8(FormaterNombre(s.lignesEnvoyees))}
+                                   : std::pair{Utf8("MODE"), NomMode(m)},
             {TrU("DURÉE", "TIME"), Utf8(FormaterTemps(resume.temps))},
             {TrU("PIÈCES", "PIECES"), Utf8(FormaterNombre(s.pieces))},
             {TrU("PIÈCES / S", "PIECES / S"), Utf8(Decimal(pps))},

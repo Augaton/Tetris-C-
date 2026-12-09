@@ -20,7 +20,7 @@ public:
 
     // `echelle` = pixels par unité logique, pour des textes nets
     void Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float echelle, const Reglages& reglages,
-                  Effets& effets);
+                  Effets& effets, const Jeu* adversaire = nullptr);
 
 private:
     enum class Alignement { Gauche, Centre, Droite };
@@ -39,6 +39,7 @@ private:
     sf::VertexArray motifs{sf::PrimitiveType::Triangles};  // accessibilité : un motif par type de pièce
     bool motifsActifs = false;
     sf::VertexArray formes{sf::PrimitiveType::Triangles};  // pièces gardée et suivantes, badge du combo
+    sf::VertexArray miniature{sf::PrimitiveType::Triangles}; // Versus : plateau de l'adversaire
 
     float dernierTemps = 0.f;
     double scoreAffiche = 0.0;
@@ -80,5 +81,6 @@ private:
     void DessinerApercus(sf::RenderTarget& cible, const Jeu& jeu, const Reglages& reglages);
     void DessinerInfos(sf::RenderTarget& cible, const Jeu& jeu, long long scoreAffichage, float echelle);
     void DessinerCommandes(sf::RenderTarget& cible, const Reglages& reglages, float echelle);
+    void DessinerAdversaire(sf::RenderTarget& cible, const Jeu& adversaire, float echelle, bool daltonien);
     void DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, float dt, float echelle);
 };

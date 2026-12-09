@@ -40,6 +40,9 @@ public:
 
     bool Confirmer(const sf::Texture& scene, const std::string& question);
 
+    // Ascension : le joueur choisit l'une des cartes proposées ; renvoie son indice (0 si la fenêtre se ferme)
+    int ChoisirCarte(const sf::Texture& scene, const EtatAscension& etat);
+
     // 3, 2, 1 par-dessus la partie avant qu'elle reprenne
     void CompteARebours(const sf::Texture& scene);
 
