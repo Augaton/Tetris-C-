@@ -77,7 +77,7 @@ private:
     bool traduireManette = true; // désactivé pendant la saisie d'un bouton dans Commandes
 
     std::optional<ParametresPartie> ChoisirMode(const Fond& fond, const Classements& classements, const Bilans& bilans);
-    void AfficherBilans(const Fond& fond, const Bilans& bilans);
+    void AfficherBilans(const Fond& fond, const Bilans& bilans, int pageInitiale = 0);
     void AfficherClassements(const Fond& fond, const Classements& classements);
     void Options(const Fond& fond);
     void EcranReglages(const Fond& fond, const sf::String& titre, std::span<const ElementReglage> elements);

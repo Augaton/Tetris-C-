@@ -202,7 +202,7 @@ public:
         const float cote = std::min(14.f, hauteurBarre - 8.f);
         formes::AjouterMino(formes, {{barre.position.x + hauteurBarre / 2.f - cote / 2.f + 2.f, ySurlignage - cote / 2.f + glissement}, {cote, cote}},
                             accent, sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * a)));
-        app.fenetre.draw(formes);
+        app.cible->draw(formes);
 
         for (size_t i = 0; i < lignes.size(); i++) {
             Ligne& l = lignes[i];
@@ -212,7 +212,7 @@ public:
             const float zoom = choisie ? 1.04f : 1.f;
             l.texte.setScale({l.echelleBase * zoom, l.echelleBase * zoom});
             l.texte.setPosition({CENTRE_X, Centre(static_cast<int>(i)).y + glissement});
-            app.fenetre.draw(l.texte);
+            app.cible->draw(l.texte);
         }
     }
 
@@ -430,7 +430,7 @@ void Menu::DessinerTexte(const sf::String& chaine, unsigned taille, sf::Vector2f
     texte.setString(chaine);
     texte.setFillColor(couleur);
     PlacerTexteBorne(texte, Taille(taille, app.FacteurTexte()), centre, app.Echelle(), largeurMax);
-    app.fenetre.draw(texte);
+    app.cible->draw(texte);
 }
 
 // Calcule le flou une seule fois par ouverture de menu, en basse résolution
@@ -483,7 +483,7 @@ void Menu::DessinerTitre(const sf::String& chaine, float y) {
         const float x = CENTRE_X - 2.f * pas + pas * static_cast<float>(i) + (pas - cote) / 2.f;
         formes::AjouterRectangleArrondi(formes, {{x, y + 24.f}, {cote, cote}}, 1.5f, c);
     }
-    app.fenetre.draw(formes);
+    app.cible->draw(formes);
 }
 
 // Capture floutée de la partie assombrie d'un voile, pour que les menus restent lisibles par-dessus
@@ -493,7 +493,7 @@ void Menu::DessinerFondFlou() {
     sf::RectangleShape voile(zone.size);
     voile.setPosition(zone.position);
     voile.setFillColor(sf::Color(0, 0, 0, 140));
-    app.fenetre.draw(voile);
+    app.cible->draw(voile);
 }
 
 // Les captures couvrent toute la fenêtre : on les étire sur la zone visible actuelle
@@ -503,7 +503,7 @@ void Menu::DessinerDansZone(const sf::Texture& texture) {
     sf::Sprite sprite(texture);
     sprite.setPosition(zone.position);
     sprite.setScale(zone.size.componentWiseDiv(sf::Vector2f(texture.getSize())));
-    app.fenetre.draw(sprite);
+    app.cible->draw(sprite);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -518,7 +518,7 @@ Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans
     sf::Clock horlogeFond;
     const Fond fond{[&] {
         const float dt = std::min(horlogeFond.restart().asSeconds(), 0.1f); // pas de saut après une pause
-        decor.DessinerFond(app.fenetre, app.ZoneVisible(), dt, app.reglages.daltonien);
+        decor.DessinerFond(*app.cible, app.ZoneVisible(), dt, app.reglages.daltonien);
     }, true};
 
     const auto remplir = [&] {
@@ -526,7 +526,7 @@ Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans
         liste.Definir({TrU("Jouer !", "Play!"), TrU("Classements", "Leaderboards"), TrU("Statistiques", "Statistics"),
                        TrU("Options", "Options"), TrU("Commandes", "Controls"), TrU("Quitter", "Quit")});
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = Lire()) {
             if (app.GererEvenement(*evenement)) continue;
@@ -545,13 +545,13 @@ Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans
                 default: break;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
-        decor.DessinerLogo(app.fenetre, {CENTRE_X, 96.f}, app.reglages.daltonien);
+        decor.DessinerLogo(*app.cible, {CENTRE_X, 96.f}, app.reglages.daltonien);
         liste.Dessiner();
         const Mode dernier = app.reglages.mode;
         DessinerTexte(NomMode(dernier) + Utf8(" · ") + TexteRecord(dernier, classements.Premier(dernier)), 18, 490.f);
@@ -579,7 +579,7 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             TrU("Retour", "Back"),
         });
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime || liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -600,7 +600,7 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
                                     .niveauDepart = r.mode == Mode::Marathon ? r.niveauDepart : 0,
                                     .niveauIA = r.niveauIA};
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
@@ -615,7 +615,7 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
              "Face an AI: your lines send it garbage, and the other way round."},
         }};
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(TrU("Mode de jeu", "Game mode"), 80.f);
         liste.Dessiner();
@@ -646,7 +646,7 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
     constexpr std::array colonnes = {215.f, 355.f, 490.f, 625.f};
 
     bool aJour = false;
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime)) {
             if (app.GererEvenement(*evenement)) continue;
             if (evenement->is<sf::Event::KeyPressed>()) {
@@ -669,10 +669,10 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
                     return;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         const Mode m = static_cast<Mode>(onglet);
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
 
         // Carte du tableau, onglet choisi en pastille de la couleur du mode, lignes alternées
@@ -684,7 +684,7 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
         for (size_t i = 0; i < table.size(); i += 2)
             formes::AjouterRectangleArrondi(formes, {{182.f, 168.f + 31.f * static_cast<float>(i)}, {536.f, 28.f}}, 8.f,
                                             {255, 255, 255, 8});
-        app.fenetre.draw(formes);
+        app.cible->draw(formes);
         DessinerTitre(TrU("Classements", "Leaderboards"), 45.f);
 
         for (int i = 0; i < NB_MODES_CLASSES; i++)
@@ -724,13 +724,13 @@ std::string DureeLongue(long long ms) {
     return std::format("{} min", minutes);
 }
 
-void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans) {
+void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans, int pageInitiale) {
     constexpr int NB_PAGES = 2;
-    int page = 0;
+    int page = pageInitiale;
     constexpr float LARGEUR_ONGLET = 200.f;
 
     bool aJour = false;
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime)) {
             if (app.GererEvenement(*evenement)) continue;
             if (evenement->is<sf::Event::KeyPressed>()) {
@@ -753,16 +753,16 @@ void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans) {
                     return;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         formes.clear();
         AjouterCarte(formes, {{80.f, 126.f}, {740.f, 374.f}});
         formes::AjouterRectangleArrondi(
             formes, {{CENTRE_X - LARGEUR_ONGLET + 5.f + LARGEUR_ONGLET * static_cast<float>(page), 85.f}, {LARGEUR_ONGLET - 10.f, 30.f}},
             15.f, Attenuer(theme::OR, 0.3f));
-        app.fenetre.draw(formes);
+        app.cible->draw(formes);
         DessinerTitre(TrU("Statistiques", "Statistics"), 45.f);
         DessinerTexte(TrU("Tous les modes", "All modes"), 18, {CENTRE_X - LARGEUR_ONGLET / 2.f, 100.f},
                       page == 0 ? theme::TEXTE : GRIS, LARGEUR_ONGLET - 20.f);
@@ -796,7 +796,8 @@ void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans) {
                 DessinerTexte(nom, 17, {colonnes[0], y}, couleur, 110.f);
                 const std::array<std::string, 6> valeurs = {FormaterNombre(b.parties), FormaterNombre(b.lignes),
                                                             FormaterNombre(b.pieces),  DureeLongue(b.tempsMs),
-                                                            FormaterNombre(b.tetris),  "×" + std::to_string(b.comboMax)};
+                                                            FormaterNombre(b.tetris),
+                                                            b.comboMax > 0 ? "×" + std::to_string(b.comboMax) : "—"};
                 for (size_t c = 0; c < valeurs.size(); c++)
                     DessinerTexte(Utf8(valeurs[c]), 17, {colonnes[c + 1], y}, b.parties == 0 ? GRIS : theme::TEXTE, 100.f);
             };
@@ -805,7 +806,7 @@ void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans) {
                       CouleurMode(static_cast<Mode>(i), app.reglages.daltonien));
             formes.clear();
             formes::AjouterRectangleArrondi(formes, {{100.f, 396.f}, {700.f, 1.f}}, 0.f, theme::BORD);
-            app.fenetre.draw(formes);
+            app.cible->draw(formes);
             ligne(TrU("Total", "Total"), total, 424.f, JAUNE);
             if (total.parties == 0)
                 DessinerTexte(TrU("Aucune partie jouée pour l'instant", "No game played yet"), 15, 470.f, GRIS);
@@ -845,7 +846,7 @@ void Menu::EcranReglages(const Fond& fond, const sf::String& titre, std::span<co
         lignes.push_back(TrU("Retour", "Back"));
         liste.Definir(std::move(lignes));
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime || liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -864,11 +865,11 @@ void Menu::EcranReglages(const Fond& fond, const sf::String& titre, std::span<co
             // Valider une valeur l'augmente (et revient au début après la fin) ; ←→ la modifie
             elements[static_cast<size_t>(ligne)].modifier(res.activee >= 0 ? 1 : res.delta, res.activee >= 0);
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(titre, 70.f);
         liste.Dessiner();
@@ -940,7 +941,7 @@ void Menu::Options(const Fond& fond) {
                        TrU("Langue : Français", "Language: English"), TrU("Valeurs par défaut", "Reset to defaults"),
                        TrU("Retour", "Back")});
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime || liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -973,11 +974,11 @@ void Menu::Options(const Fond& fond) {
                 default: break;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(TrU("Options", "Options"), 80.f);
         liste.Dessiner();
@@ -1020,7 +1021,7 @@ void Menu::Commandes(const Fond& fond) {
         lignes.push_back(TrU("Retour", "Back"));
         liste.Definir(std::move(lignes));
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime || liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -1074,11 +1075,11 @@ void Menu::Commandes(const Fond& fond) {
                 return;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(TrU("Commandes", "Controls"), 36.f);
         DessinerTexte(enAttente ? TrU("Échap ou clic : annuler", "Esc or click: cancel")
@@ -1103,7 +1104,7 @@ bool Menu::ConfirmerSurFond(const Fond& fond, const std::string& question) {
     const auto remplir = [&] {
         liste.Definir({TrU("Non", "No"), TrU("Oui", "Yes")});
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, fond.anime || liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -1111,10 +1112,10 @@ bool Menu::ConfirmerSurFond(const Fond& fond, const std::string& question) {
             const int activee = liste.Traiter(*evenement).activee;
             if (activee >= 0) return activee == 1;
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTexte(Utf8(question), 34, 200.f);
         liste.Dessiner();
@@ -1139,7 +1140,7 @@ bool Menu::Pause(const sf::Texture& scene) {
         liste.Definir({TrU("Reprendre", "Resume"), TrU("Options", "Options"), TrU("Commandes", "Controls"),
                        TrU("Abandonner", "Quit game")});
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -1158,10 +1159,10 @@ bool Menu::Pause(const sf::Texture& scene) {
                 default: break;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(Utf8("Pause"), 160.f);
         liste.Dessiner();
@@ -1187,7 +1188,7 @@ int Menu::ChoisirCarte(const sf::Texture& scene, const EtatAscension& etat) {
         }
         liste.Definir(std::move(lignes));
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -1195,10 +1196,10 @@ int Menu::ChoisirCarte(const sf::Texture& scene, const EtatAscension& etat) {
             const Liste::Resultat res = liste.Traiter(*evenement);
             if (res.activee >= 0) return res.activee;
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         fond.dessiner();
         DessinerTitre(TrU("Palier ", "Tier ") + Utf8(std::to_string(etat.palier)) + TrU(" franchi", " cleared"), 80.f);
         DessinerTexte(TrU("Choisissez une carte pour la suite de la partie", "Pick a card for the rest of the game"), 17, 135.f,
@@ -1218,12 +1219,12 @@ void Menu::CompteARebours(const sf::Texture& scene) {
     const float duree = 3.f * cst::COMPTE_A_REBOURS_S;
     sf::Clock horloge;
 
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         const float t = horloge.getElapsedTime().asSeconds();
         if (t >= duree) return;
 
         while (const std::optional evenement = Lire()) app.GererEvenement(*evenement);
-        if (!app.fenetre.isOpen()) return;
+        if (!app.Ouverte()) return;
 
         const int chiffre = 3 - static_cast<int>(t / cst::COMPTE_A_REBOURS_S);
         const float progression = std::fmod(t, cst::COMPTE_A_REBOURS_S) / cst::COMPTE_A_REBOURS_S;
@@ -1233,16 +1234,16 @@ void Menu::CompteARebours(const sf::Texture& scene) {
         voile.setPosition(zone.position);
         voile.setFillColor(sf::Color(0, 0, 0, 110));
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         DessinerDansZone(scene);
-        app.fenetre.draw(voile);
+        app.cible->draw(voile);
 
         // Chaque chiffre apparaît en grand puis rétrécit en s'effaçant
         texte.setString(std::to_string(chiffre));
         texte.setFillColor(sf::Color(255, 255, 255, static_cast<std::uint8_t>(255.f * (1.f - std::pow(progression, 3.f)))));
         const float zoom = 1.f + 0.6f * std::pow(1.f - progression, 3.f);
         PlacerTexte(texte, 90, {CENTRE_X, CENTRE_Y}, app.Echelle(), zoom);
-        app.fenetre.draw(texte);
+        app.cible->draw(texte);
         app.Afficher();
     }
 }
@@ -1272,7 +1273,7 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
         }
         liste.Definir(std::move(libelles));
     };
-    while (app.fenetre.isOpen()) {
+    while (app.Ouverte()) {
         remplir();
         while (const std::optional evenement = ProchainEvenement(aJour, liste.EnAnimation())) {
             if (app.GererEvenement(*evenement)) continue;
@@ -1289,7 +1290,7 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
                 case Entree::Quitter: return Choix::Quitter;
             }
         }
-        if (!app.fenetre.isOpen()) break;
+        if (!app.Ouverte()) break;
 
         remplir();
 
@@ -1344,7 +1345,7 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
             {TrU("MEILLEUR COMBO", "BEST COMBO"), Utf8(std::format("×{}", s.comboMax))},
         }};
 
-        app.fenetre.clear(theme::FOND_BAS);
+        app.cible->clear(theme::FOND_BAS);
         DessinerFondFlou();
         const sf::FloatRect carte({150.f, 172.f}, {600.f, 148.f});
         formes.clear();
@@ -1352,7 +1353,7 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
         for (int i = 1; i < 4; i++) // séparations entre les colonnes
             formes::AjouterRectangleArrondi(formes, {{carte.position.x + 150.f * static_cast<float>(i), 188.f}, {1.f, 116.f}}, 0.f,
                                             theme::BORD);
-        app.fenetre.draw(formes);
+        app.cible->draw(formes);
 
         DessinerTitre(titre, 44.f);
         DessinerTexte(principal, 34, 108.f, resume.rang == 0 ? JAUNE : sf::Color::White);

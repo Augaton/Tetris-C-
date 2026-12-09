@@ -95,6 +95,12 @@ bool Application::GererEvenement(const sf::Event& evenement) {
 }
 
 void Application::Afficher() {
+    if (cible != &fenetre) { // revue visuelle : pas de fenêtre à présenter ni de cadence à tenir
+        static_cast<sf::RenderTexture*>(cible)->display();
+        imagesHorsEcran++;
+        sf::sleep(sf::milliseconds(16)); // le temps passe : fondus et glissements des menus s'animent
+        return;
+    }
     fenetre.display();
 
     float cadence = reglages.limiteImages > 0 ? static_cast<float>(reglages.limiteImages) : 300.f;
@@ -110,12 +116,12 @@ void Application::Afficher() {
 }
 
 float Application::Echelle() const {
-    const unsigned largeur = fenetre.getSize().x;
-    return largeur == 0 ? 1.f : static_cast<float>(largeur) / fenetre.getView().getSize().x; // largeur 0 : fenêtre réduite
+    const unsigned largeur = cible->getSize().x;
+    return largeur == 0 ? 1.f : static_cast<float>(largeur) / cible->getView().getSize().x; // largeur 0 : fenêtre réduite
 }
 
 sf::FloatRect Application::ZoneVisible() const {
-    const sf::View& vue = fenetre.getView();
+    const sf::View& vue = cible->getView();
     return {vue.getCenter() - vue.getSize() / 2.f, vue.getSize()};
 }
 
