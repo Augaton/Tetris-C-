@@ -28,6 +28,9 @@ public:
     // Meilleur score au début de la partie : le score passe en doré quand il est battu
     void DefinirRecord(long long valeur) { record = valeur; }
 
+    // Duel : rappel des touches, mis en page seulement quand sa chaîne ou l'échelle change
+    void DessinerRappel(sf::RenderTarget& cible, const sf::String& chaine, sf::Vector2f point, float echelle, float largeurMax);
+
     // Remplace le nom du mode au-dessus du plateau (duel : « JOUEUR 1 »)
     void DefinirTitre(std::string valeur) { titre = std::move(valeur); }
 
@@ -68,6 +71,7 @@ private:
     std::array<TexteCache, 6> etiquettes = Tableau<TexteCache, 6>(police);
     std::array<TexteCache, 3> valeurs = Tableau<TexteCache, 3>(police);
     TexteCache piedMode{police};
+    TexteCache rappel{police}; // duel : rappel des touches sous le plateau
     long long record = 0;
     std::string titre;
 
@@ -101,4 +105,4 @@ private:
 
 // Duel local : chaque joueur dans sa moitié de la cible, l'autre plateau en miniature, et un rappel des touches
 void DessinerDuel(sf::RenderTarget& cible, std::array<Rendu, 2>& rendus, const Duel& duel, float temps,
-                  const Reglages& reglages, std::array<Effets, 2>& effets, const sf::Font& police);
+                  const Reglages& reglages, std::array<Effets, 2>& effets);

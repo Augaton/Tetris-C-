@@ -471,6 +471,11 @@ void Rendu::Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float
 }
 
 // Plateau miniature de l'IA (Versus) ou du fantôme de course, dans l'encadré des commandes
+void Rendu::DessinerRappel(sf::RenderTarget& cible, const sf::String& chaine, sf::Vector2f point, float echelle,
+                           float largeurMax) {
+    DessinerTexte(cible, rappel, chaine, 12, point, echelle, largeurMax, theme::DISCRET);
+}
+
 void Rendu::DessinerRival(sf::RenderTarget& cible, const Rival& rival, float echelle, bool daltonien) {
     const Jeu& adversaire = *rival.jeu;
     const sf::FloatRect& cadre = CADRE_COMMANDES;
@@ -586,7 +591,7 @@ void Rendu::DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, 
 }
 
 void DessinerDuel(sf::RenderTarget& cible, std::array<Rendu, 2>& rendus, const Duel& duel, float temps,
-                  const Reglages& reglages, std::array<Effets, 2>& effets, const sf::Font& police) {
+                  const Reglages& reglages, std::array<Effets, 2>& effets) {
     const sf::View principale = cible.getView();
     const float largeurCible = static_cast<float>(cible.getSize().x);
     const float echelleTexte = largeurCible / principale.getSize().x;
@@ -614,11 +619,7 @@ void DessinerDuel(sf::RenderTarget& cible, std::array<Rendu, 2>& rendus, const D
     const std::array<sf::String, 2> rappels = {
         TrU("A D · S · Espace chute · W Q tourner · E garder", "A D · S · Space drop · W Q rotate · E hold"),
         TrU("← → · ↓ · Entrée chute · ↑ Ctrl tourner · Maj garder", "← → · ↓ · Enter drop · ↑ Ctrl rotate · Shift hold")};
-    sf::Text aide(police);
-    aide.setFillColor(theme::DISCRET);
-    for (size_t i = 0; i < 2; i++) {
-        aide.setString(rappels[i]);
-        PlacerTexteBorne(aide, 12, {centre.x + (static_cast<float>(i) - 0.5f) * 450.f, 531.f}, echelleTexte, 430.f);
-        cible.draw(aide);
-    }
+    for (size_t i = 0; i < 2; i++)
+        rendus[i].DessinerRappel(cible, rappels[i], {centre.x + (static_cast<float>(i) - 0.5f) * 450.f, 531.f},
+                                 echelleTexte, 430.f);
 }

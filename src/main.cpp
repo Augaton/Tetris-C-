@@ -425,7 +425,7 @@ Menu::Choix JouerDuel(Application& app, Menu& menu) {
     sf::Clock horloge, animation;
 
     const auto dessiner = [&](sf::RenderTarget& cible) {
-        DessinerDuel(cible, rendus, duel, animation.getElapsedTime().asSeconds(), app.reglages, effets, app.police);
+        DessinerDuel(cible, rendus, duel, animation.getElapsedTime().asSeconds(), app.reglages, effets);
     };
 
     const auto reprendre = [&] {
