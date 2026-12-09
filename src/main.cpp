@@ -88,8 +88,14 @@ struct Controles {
 };
 
 // Revisionnage : rejoue le journal d'une partie en temps réel, avec pause et vitesse réglable
-void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistrement& journal) {
+// `journalIA` : celui de l'adversaire en Versus. Les deux journaux ont le même nombre de commandes `Temps`
+// (une par image), donc l'IA avance d'une image chaque fois que le joueur en franchit une.
+void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistrement& journal,
+                  const Enregistrement* journalIA = nullptr) {
     Jeu jeu(journal.graine, journal.parametres);
+    std::optional<Jeu> adversaire;
+    if (journalIA) adversaire.emplace(journalIA->graine, journalIA->parametres);
+    size_t suivanteIA = 0;
     Effets effets(app.police);
     rendu.DefinirRecord(0);
 
@@ -137,6 +143,14 @@ void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistreme
                 if (reserve < static_cast<double>(c.valeur)) break;
                 reserve -= static_cast<double>(c.valeur);
                 jeu.Rejouer(c);
+                if (adversaire) {
+                    while (suivanteIA < journalIA->commandes.size()) {
+                        const Commande& ia = journalIA->commandes[suivanteIA++];
+                        adversaire->Rejouer(ia);
+                        if (ia.type == Commande::Type::Temps) break;
+                    }
+                    adversaire->ViderEvenements();
+                }
                 effets.Traiter(jeu.Evenements(), app.reglages);
                 jeu.ViderEvenements();
                 effets.MettreAJour(c.valeur);
@@ -149,7 +163,8 @@ void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistreme
         if (suivante >= journal.commandes.size()) reserve = 0.0;
 
         app.fenetre.clear(theme::FOND_BAS);
-        rendu.Dessiner(app.fenetre, jeu, tempsJeu, app.Echelle(), app.reglages, effets);
+        rendu.Dessiner(app.fenetre, jeu, tempsJeu, app.Echelle(), app.reglages, effets,
+                       adversaire ? Rival{.jeu = &*adversaire, .fantome = false, .ecart = std::nullopt} : Rival{});
 
         const sf::String etat = suivante >= journal.commandes.size()
                                     ? TrU("FIN DU REPLAY · Entrée ou Échap pour revenir", "END OF REPLAY · Enter or Esc to go back")
@@ -357,7 +372,10 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     if (!app.fenetre.isOpen()) return Menu::Choix::Quitter;
 
     std::function<void()> revoir;
-    if (jeu.Journal().complet) revoir = [&] { RevoirPartie(app, menu, rendu, jeu.Journal()); };
+    if (jeu.Journal().complet) {
+        const Enregistrement* ia = match && match->JournalAdversaire().complet ? &match->JournalAdversaire() : nullptr;
+        revoir = [&, ia] { RevoirPartie(app, menu, rendu, jeu.Journal(), ia); };
+    }
     return menu.FinDePartie(app.Capturer(dessiner), resume, revoir);
 }
 

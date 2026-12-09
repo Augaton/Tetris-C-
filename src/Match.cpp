@@ -13,7 +13,10 @@ constexpr unsigned SEL_BOT = 0x7f4a7c15u;
 Match::Match(unsigned graine, int niveauIA)
     : adversaire(graine, ParametresPartie{.mode = Mode::Versus, .niveauIA = niveauIA}),
       bot(niveauIA, graine ^ SEL_BOT),
-      trous(graine ^ SEL_TROUS) {}
+      trous(graine ^ SEL_TROUS) {
+    // Le revisionnage montre aussi l'IA : son journal se rejoue comme celui du joueur
+    adversaire.ActiverEnregistrement();
+}
 
 void Match::Transmettre(const Jeu& source, Jeu& cible) {
     int attaque = 0;

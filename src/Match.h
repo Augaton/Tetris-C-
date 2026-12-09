@@ -15,6 +15,7 @@ public:
     void MettreAJour(Jeu& joueur, float dt);
 
     const Jeu& Adversaire() const { return adversaire; }
+    const Enregistrement& JournalAdversaire() const { return adversaire.Journal(); }
     int NiveauIA() const { return adversaire.Parametres().niveauIA; }
 
 private:

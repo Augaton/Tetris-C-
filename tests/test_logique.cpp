@@ -758,6 +758,52 @@ void TestMatch() {
     VERIFIER(joueur.Stats().pieces > 20 && match.Adversaire().Stats().pieces > 20);
     VERIFIER(recus > 0 || joueur.Stats().lignesEnvoyees > 0 || match.Adversaire().Stats().lignesEnvoyees > 0);
     VerifierRejeu(joueur);
+
+    // Le journal de l'IA rejoue sa partie, image par image avec celui du joueur (revisionnage du Versus)
+    const Enregistrement& journalIA = match.JournalAdversaire();
+    VERIFIER(journalIA.complet && journalIA.graine == 7 && journalIA.parametres.mode == Mode::Versus);
+    Jeu copieJoueur(7, parametres);
+    Jeu copieIA(journalIA.graine, journalIA.parametres);
+    size_t suivanteIA = 0;
+    for (const Commande& c : joueur.Journal().commandes) {
+        copieJoueur.Rejouer(c);
+        if (c.type != Commande::Type::Temps) continue;
+        while (suivanteIA < journalIA.commandes.size()) {
+            const Commande& ia = journalIA.commandes[suivanteIA++];
+            copieIA.Rejouer(ia);
+            if (ia.type == Commande::Type::Temps) break;
+        }
+    }
+    VERIFIER(copieIA.Score() == match.Adversaire().Score() && copieIA.Plateau() == match.Adversaire().Plateau());
+    VERIFIER(copieIA.Temps() == match.Adversaire().Temps() && copieIA.Perdu() == match.Adversaire().Perdu());
+    VERIFIER(copieJoueur.Score() == joueur.Score());
+}
+
+// Un match complet entre deux IA : vrai si l'IA `fort` bat l'IA `faible` (le joueur est ici une IA, côté « joueur »)
+bool Bat(int fort, int faible, unsigned graine) {
+    constexpr float DT = 1.f / 60.f;
+    Jeu joueur(graine, ParametresPartie{.mode = Mode::Versus, .niveauIA = faible});
+    Match match(graine, faible);
+    Bot bot(fort, graine ^ 0x1234u);
+    for (int i = 0; i < 240 * 60 && !joueur.Fini() && !match.Adversaire().Fini(); i++) {
+        bot.Jouer(joueur, DT);
+        joueur.MettreAJour(DT);
+        match.MettreAJour(joueur, DT);
+        joueur.ViderEvenements();
+    }
+    return joueur.ObjectifAtteint();
+}
+
+void TestNiveauxIA() {
+    // Mesuré sur 10 parties : le niveau 5 bat le 1 à tous les coups, le 3 bat le 1 presque toujours.
+    // Un profil qui inverserait cet ordre rendrait le réglage du niveau trompeur.
+    int cinqContreUn = 0, troisContreUn = 0, unContreCinq = 0;
+    for (unsigned graine = 1; graine <= 6; graine++) {
+        cinqContreUn += Bat(5, 1, graine) ? 1 : 0;
+        troisContreUn += Bat(3, 1, graine) ? 1 : 0;
+        unContreCinq += Bat(1, 5, graine) ? 1 : 0;
+    }
+    VERIFIER(cinqContreUn >= 5 && troisContreUn >= 4 && unContreCinq <= 1);
 }
 
 void TestAscension() {
@@ -961,6 +1007,7 @@ int main() {
     TestRejouer();
     TestVersus();
     TestMatch();
+    TestNiveauxIA();
     TestAscension();
     TestCartes();
     TestBot();
