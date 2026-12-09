@@ -9,6 +9,7 @@
 #include "Menu.h"
 #include "Rendu.h"
 #include "Repetition.h"
+#include "Replay.h"
 #include "Texte.h"
 #include "Touches.h"
 
@@ -173,6 +174,17 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     // Versus : l'IA reçoit les mêmes pièces que le joueur
     std::optional<Match> match;
     if (parametres.mode == Mode::Versus) match.emplace(graine, parametres.niveauIA);
+
+    // Fantôme de course : la meilleure partie enregistrée du mode, si elle a été jouée avec les mêmes réglages
+    const std::filesystem::path cheminReplay = replay::CheminFichier(parametres.mode);
+    std::optional<Fantome> fantome;
+    if (parametres.mode != Mode::Versus && app.reglages.fantomeCourse) {
+        if (auto partie = replay::Charger(cheminReplay)) {
+            const ParametresPartie& jouee = partie->journal.parametres;
+            if (jouee.niveauDepart == parametres.niveauDepart && jouee.sprintLignes == parametres.sprintLignes)
+                fantome.emplace(std::move(*partie));
+        }
+    }
     Effets effets(app.police);
 
     // Record à battre (le Sprint se joue au temps : pas de score doré)
@@ -186,9 +198,16 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     bool abandon = false;
     int pieceTraitee = jeu.NumeroPiece();
 
+    // Partie montrée en miniature : l'IA, ou le fantôme avec son écart
+    const auto rival = [&]() -> Rival {
+        if (match) return {.jeu = &match->Adversaire(), .fantome = false, .ecart = std::nullopt};
+        if (fantome) return {.jeu = &fantome->Partie(), .fantome = true, .ecart = fantome->Ecart(jeu.Lignes(), jeu.Temps())};
+        return {};
+    };
+
     const auto dessiner = [&](sf::RenderTarget& cible) {
         rendu.Dessiner(cible, jeu, animation.getElapsedTime().asSeconds(), app.Echelle(), app.reglages, effets,
-                       match ? &match->Adversaire() : nullptr);
+                       rival());
     };
 
     // Après une pause ou un refus d'abandon : réglages éventuellement modifiés, touches relâchées, 3-2-1
@@ -284,6 +303,7 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
         jeu.MettreAJour(dt);
         anticiper(); // pièce apparue au verrouillage
         if (match) match->MettreAJour(jeu, dt); // avant ViderEvenements : lit les attaques de cette image
+        if (fantome) fantome->Avancer(jeu.Temps());
 
         effets.Traiter(jeu.Evenements(), app.reglages);
         if (!recordAnnonce && jeu.Score() > record) {
@@ -326,6 +346,9 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
         const EntreeClassement entree{jeu.Score(), jeu.Lignes(), static_cast<int>(std::lround(jeu.Temps() * 1000.f)),
                                       classements::DateActuelle()};
         resume.rang = classements.Ajouter(parametres.mode, entree);
+        // Meilleure partie du mode gardée pour la course ; sans journal complet, elle ne serait pas rejouable
+        if (jeu.Journal().complet && !replay::Conserver(cheminReplay, jeu.Journal(), entree))
+            std::cerr << "Impossible d'enregistrer la partie dans " << cheminReplay.string() << '\n';
         if (resume.rang >= 0 && !classements::Sauvegarder(cheminClassements, classements))
             std::cerr << "Impossible d'enregistrer les classements dans " << cheminClassements.string() << '\n';
     }

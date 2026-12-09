@@ -443,7 +443,7 @@ void Rendu::DessinerCommandes(sf::RenderTarget& cible, const Reglages& reglages,
 }
 
 void Rendu::Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float echelle, const Reglages& reglages,
-                     Effets& effets, const Jeu* adversaire) {
+                     Effets& effets, Rival rival) {
     const float dt = std::clamp(temps - dernierTemps, 0.f, 0.1f);
     dernierTemps = temps;
     if (echelle != echellePrechargee) PrechargerGlyphes(echelle);
@@ -461,22 +461,23 @@ void Rendu::Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float
     const long long scoreArrondi = scoreReel - scoreAffiche < 1.0 ? jeu.Score() : static_cast<long long>(scoreAffiche);
 
     DessinerInfos(cible, jeu, scoreArrondi, echelle);
-    if (adversaire)
-        DessinerAdversaire(cible, *adversaire, echelle, reglages.daltonien);
+    if (rival.jeu)
+        DessinerRival(cible, rival, echelle, reglages.daltonien);
     else
         DessinerCommandes(cible, reglages, echelle);
     DessinerCombo(cible, jeu, temps, dt, echelle);
     effets.DessinerTextes(cible, echelle);
 }
 
-// Versus : plateau miniature de l'IA dans l'encadré des commandes, avec son score et ses déchets en attente
-void Rendu::DessinerAdversaire(sf::RenderTarget& cible, const Jeu& adversaire, float echelle, bool daltonien) {
+// Plateau miniature de l'IA (Versus) ou du fantôme de course, dans l'encadré des commandes
+void Rendu::DessinerRival(sf::RenderTarget& cible, const Rival& rival, float echelle, bool daltonien) {
+    const Jeu& adversaire = *rival.jeu;
     const sf::FloatRect& cadre = CADRE_COMMANDES;
     constexpr float C = 5.f; // côté d'une case
     const sf::Vector2f origine(cadre.position.x + 14.f, cadre.position.y + 26.f);
 
-    DessinerTexte(cible, etiquettes[5], TrU("ADVERSAIRE", "OPPONENT"), 12, {cadre.getCenter().x, cadre.position.y + 14.f},
-                  echelle, cadre.size.x - 20.f, theme::ETIQUETTE);
+    DessinerTexte(cible, etiquettes[5], rival.fantome ? TrU("FANTÔME", "GHOST") : TrU("ADVERSAIRE", "OPPONENT"), 12,
+                  {cadre.getCenter().x, cadre.position.y + 14.f}, echelle, cadre.size.x - 20.f, theme::ETIQUETTE);
 
     miniature.clear();
     AjouterRectangle(miniature, {origine, {C * cst::LARGEUR, C * cst::HAUTEUR}}, theme::PLATEAU);
@@ -497,6 +498,22 @@ void Rendu::DessinerAdversaire(sf::RenderTarget& cible, const Jeu& adversaire, f
                   theme::DISCRET, Alignement::Gauche);
     DessinerTexte(cible, actionsCommandes[1], Utf8(FormaterNombre(adversaire.Score())), 14, {x, cadre.position.y + 58.f},
                   echelle, largeur, theme::TEXTE, Alignement::Gauche);
+
+    if (rival.fantome) {
+        // Écart au même nombre de lignes : le signe porte l'information, la couleur la renforce
+        std::string ecart = "—";
+        sf::Color couleur = theme::TEXTE;
+        if (rival.ecart) {
+            ecart = std::format("{}{}", *rival.ecart < 0.f ? "−" : "+", FormaterTemps(std::abs(*rival.ecart)));
+            couleur = *rival.ecart < 0.f ? sf::Color(102, 191, 41) : theme::ALERTE;
+        }
+        DessinerTexte(cible, actionsCommandes[2], TrU("ÉCART", "GAP"), 12, {x, cadre.position.y + 82.f}, echelle, largeur,
+                      theme::DISCRET, Alignement::Gauche);
+        DessinerTexte(cible, actionsCommandes[3], Utf8(ecart), 14, {x, cadre.position.y + 100.f}, echelle, largeur, couleur,
+                      Alignement::Gauche);
+        return;
+    }
+
     DessinerTexte(cible, actionsCommandes[2], TrU("DÉCHETS", "GARBAGE"), 12, {x, cadre.position.y + 82.f}, echelle, largeur,
                   theme::DISCRET, Alignement::Gauche);
     DessinerTexte(cible, actionsCommandes[3], Utf8(std::to_string(adversaire.DechetsEnAttente())), 14,

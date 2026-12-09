@@ -9,10 +9,18 @@
 #include <array>
 #include <optional>
 
+// Partie affichée en miniature à la place des commandes : l'IA du Versus, ou le fantôme de course
+struct Rival {
+    const Jeu* jeu = nullptr;
+    bool fantome = false;       // fantôme de course : l'écart remplace les déchets
+    std::optional<float> ecart; // secondes ; négatif = le joueur est en avance
+};
+
 // Dessine une partie. Peut viser la fenêtre ou une RenderTexture (capture pour pause / fin).
 // Tout est tracé par le code, net quelle que soit la taille de la fenêtre.
 class Rendu {
 public:
+
     explicit Rendu(const sf::Font& policeTexte);
 
     // Meilleur score au début de la partie : le score passe en doré quand il est battu
@@ -20,7 +28,7 @@ public:
 
     // `echelle` = pixels par unité logique, pour des textes nets
     void Dessiner(sf::RenderTarget& cible, const Jeu& jeu, float temps, float echelle, const Reglages& reglages,
-                  Effets& effets, const Jeu* adversaire = nullptr);
+                  Effets& effets, Rival rival = {});
 
 private:
     enum class Alignement { Gauche, Centre, Droite };
@@ -81,6 +89,6 @@ private:
     void DessinerApercus(sf::RenderTarget& cible, const Jeu& jeu, const Reglages& reglages);
     void DessinerInfos(sf::RenderTarget& cible, const Jeu& jeu, long long scoreAffichage, float echelle);
     void DessinerCommandes(sf::RenderTarget& cible, const Reglages& reglages, float echelle);
-    void DessinerAdversaire(sf::RenderTarget& cible, const Jeu& adversaire, float echelle, bool daltonien);
+    void DessinerRival(sf::RenderTarget& cible, const Rival& rival, float echelle, bool daltonien);
     void DessinerCombo(sf::RenderTarget& cible, const Jeu& jeu, float temps, float dt, float echelle);
 };

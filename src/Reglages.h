@@ -49,6 +49,7 @@ struct Reglages {
     int descenteDouceMs = 50;
     int verrouillageMs = 500;
     bool fantome = true;
+    bool fantomeCourse = true; // course contre la meilleure partie enregistrée du mode
     bool mouvementsFluides = true; // la pièce glisse d'une case à l'autre au lieu de sauter
     bool synchroVerticale = true;  // désactivée : latence plus faible, déchirures possibles
     int limiteImages = 0;          // images/s max ; 0 = automatique (synchro, sinon garde-fou à 300)

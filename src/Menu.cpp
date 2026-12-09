@@ -777,6 +777,8 @@ void Menu::Options(const Fond& fond) {
         {[&] { return TrU("Délai de verrouillage : ", "Lock delay: ") + Duree(r.verrouillageMs, "aucun", "none"); },
          nombre(r.verrouillageMs, Reglages::BORNES_VERROUILLAGE)},
         {[&] { return TrU("Pièce fantôme : ", "Ghost piece: ") + OuiNon(r.fantome); }, booleen(r.fantome)},
+        {[&] { return TrU("Fantôme de course : ", "Race ghost: ") + OuiNon(r.fantomeCourse); },
+         booleen(r.fantomeCourse)},
         {[&] { return TrU("Rotation et garde anticipées (IRS/IHS) : ", "Initial rotation/hold (IRS/IHS): ") +
                       OuiNon(r.rotationAnticipee); },
          booleen(r.rotationAnticipee)},
