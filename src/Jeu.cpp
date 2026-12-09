@@ -20,6 +20,7 @@ Jeu::Jeu(unsigned graineInitiale, const Grille& depart, ParametresPartie paramet
     : grille(depart), parametres(parametresPartie), graine(graineInitiale), sac(graineInitiale) {
     evenements.reserve(32);
     parametres.niveauDepart = std::clamp(parametres.niveauDepart, 0, mode::NIVEAU_DEPART_MAX);
+    parametres.niveauIA = std::clamp(parametres.niveauIA, mode::NIVEAU_IA_MIN, mode::NIVEAU_IA_MAX);
     if (parametres.mode == Mode::Marathon) niveau = parametres.niveauDepart;
     const TypePiece premiere = sac.Tirer();
     for (TypePiece& piece : suivantes) piece = sac.Tirer();
@@ -51,6 +52,9 @@ void Jeu::Rejouer(const Commande& c) {
         case Commande::Type::Garder:            Garder(); break;
         case Commande::Type::Temps:             MettreAJour(c.valeur); break;
         case Commande::Type::DelaiVerrouillage: DefinirDelaiVerrouillage(c.valeur); break;
+        case Commande::Type::Dechets:           RecevoirDechets(c.argument, static_cast<int>(c.valeur)); break;
+        case Commande::Type::Victoire:          DeclarerVictoire(); break;
+        case Commande::Type::ChoisirCarte:      ChoisirCarte(c.argument); break;
     }
 }
 
@@ -136,18 +140,19 @@ void Jeu::Apparaitre(TypePiece type) {
 
 bool Jeu::Deplacer(int dx) {
     Noter(Commande::Type::Deplacer, dx);
-    if (Fini()) return false;
+    if (Inactif()) return false;
     EtatPiece essai = active;
     essai.x += dx;
     if (!Libre(Placer(essai))) return false;
     active = essai;
     ApresMouvement();
+    Signaler({.type = EvenementJeu::Type::Deplacement});
     return true;
 }
 
 bool Jeu::DescenteDouce() {
     Noter(Commande::Type::DescenteDouce);
-    if (Fini()) return false;
+    if (Inactif()) return false;
     EtatPiece essai = active;
     essai.y++;
     if (!Libre(Placer(essai))) return false;
@@ -160,7 +165,7 @@ bool Jeu::DescenteDouce() {
 
 void Jeu::ChuteRapide() {
     Noter(Commande::Type::ChuteRapide);
-    if (Fini()) return;
+    if (Inactif()) return;
     int distance = 0;
     EtatPiece essai = active;
     while (true) {
@@ -182,7 +187,7 @@ void Jeu::ChuteRapide() {
 
 bool Jeu::Tourner(bool horaire) {
     Noter(Commande::Type::Tourner, horaire ? 1 : 0);
-    if (Fini() || active.type == TypePiece::O) return false;
+    if (Inactif() || active.type == TypePiece::O) return false;
 
     EtatPiece tourne = active;
     tourne.rotation = (active.rotation + (horaire ? 1 : 3)) % 4;
@@ -197,6 +202,7 @@ bool Jeu::Tourner(bool horaire) {
             ApresMouvement();
             derniereRotation = true;
             dernierDecalage = static_cast<int>(i);
+            Signaler({.type = EvenementJeu::Type::Rotation});
             return true;
         }
     }
@@ -205,21 +211,134 @@ bool Jeu::Tourner(bool horaire) {
 
 void Jeu::Garder() {
     Noter(Commande::Type::Garder);
-    if (Fini() || gardeUtilisee) return;
+    if (Inactif() || gardeUtilisee) return;
     gardeUtilisee = true;
+    Signaler({.type = EvenementJeu::Type::Garde});
 
-    TypePiece courante = active.type;
-    if (garde) {
+    const TypePiece courante = active.type;
+    if (garde && ascension.A(Carte::DoubleReserve) && !gardeSeconde) {
+        // Second emplacement libre : la pièce y va, la suivante de la file entre en jeu
+        gardeSeconde = courante;
+        Apparaitre(Avancer());
+    } else if (garde) {
+        // La plus ancienne des pièces gardées revient en jeu
         Apparaitre(*garde);
+        garde = gardeSeconde.value_or(courante);
+        if (gardeSeconde) gardeSeconde = courante;
     } else {
+        garde = courante;
         Apparaitre(Avancer());
     }
-    garde = courante;
+}
+
+void Jeu::RecevoirDechets(int nombre, int colonne) {
+    const int lignesRecues = std::clamp(nombre, 0, cst::DECHETS_MAX);
+    Noter(Commande::Type::Dechets, lignesRecues, static_cast<float>(colonne));
+    if (Fini() || lignesRecues == 0) return;
+    dechetsEnAttente = std::min(dechetsEnAttente + lignesRecues, cst::DECHETS_MAX);
+    colonneDechets = std::clamp(colonne, 0, cst::LARGEUR - 1);
+}
+
+void Jeu::DeclarerVictoire() {
+    Noter(Commande::Type::Victoire);
+    if (!Fini()) objectifAtteint = true;
+}
+
+void Jeu::ChoisirCarte(int indice) {
+    Noter(Commande::Type::ChoisirCarte, indice);
+    if (Fini() || !ascension.choixEnAttente) return;
+
+    const Carte carte = ascension.proposees[static_cast<size_t>(std::clamp(indice, 0, static_cast<int>(CARTES_PROPOSEES) - 1))];
+    ascension.cartes[static_cast<size_t>(carte)]++;
+    ascension.pourcentScore += carte::BonusScore(carte);
+    if (carte == Carte::Frein) ascension.decalageGravite -= cst::DECALAGE_GRAVITE_CARTE;
+    if (carte == Carte::Surregime) ascension.decalageGravite += cst::DECALAGE_GRAVITE_CARTE;
+    if (carte == Carte::Filet) ascension.filets++;
+    if (carte == Carte::SacBeni) sac.AjouterBarre();
+
+    // Les lignes en trop comptent pour le palier suivant
+    ascension.lignesPalier = std::max(0, ascension.lignesPalier - ascension.ObjectifPalier());
+    ascension.palier++;
+    niveau = std::min(cst::NIVEAU_MAX, ascension.palier - 1);
+    ascension.choixEnAttente = false;
+    Signaler({.type = EvenementJeu::Type::Palier, .niveau = ascension.palier});
+}
+
+std::size_t Jeu::SuivantesVisibles() const {
+    return ascension.A(Carte::Brouillard) ? cst::SUIVANTES_BROUILLARD : NB_SUIVANTES;
+}
+
+float Jeu::DelaiEffectif() const {
+    return delaiVerrouillage * (ascension.A(Carte::Sursis) ? cst::BONUS_SURSIS : 1.f);
+}
+
+float Jeu::Retournement() const {
+    if (!ascension.A(Carte::Vertige)) return 0.f;
+    // Le plateau bascule au début des VERTIGE_DUREE_S dernières secondes du cycle et revient à la toute fin
+    const float depuisDebut = ascension.chronoVertige - (cst::VERTIGE_PERIODE_S - cst::VERTIGE_DUREE_S);
+    const float avantFin = cst::VERTIGE_PERIODE_S - ascension.chronoVertige;
+    return std::clamp(std::min(depuisDebut, avantFin) / cst::VERTIGE_BASCULE_S, 0.f, 1.f);
+}
+
+float Jeu::AvantRetournement() const {
+    if (!ascension.A(Carte::Vertige)) return 0.f;
+    return std::max(0.f, cst::VERTIGE_PERIODE_S - cst::VERTIGE_DUREE_S - ascension.chronoVertige);
+}
+
+void Jeu::AvancerCartes(float dt) {
+    if (ascension.A(Carte::Vertige))
+        ascension.chronoVertige = std::fmod(ascension.chronoVertige + dt, cst::VERTIGE_PERIODE_S);
+    if (ascension.A(Carte::RangeesPiegees)) {
+        ascension.chronoRangees += dt;
+        if (ascension.chronoRangees >= cst::RANGEE_PIEGEE_S) {
+            ascension.chronoRangees -= cst::RANGEE_PIEGEE_S;
+            dechetsEnAttente = std::min(dechetsEnAttente + 1, cst::DECHETS_MAX);
+            colonneDechets = static_cast<int>(sac.Hasard(cst::LARGEUR));
+        }
+    }
+}
+
+void Jeu::ProposerCartes() {
+    // Tirage sans remise parmi les cartes encore disponibles
+    std::array<Carte, NB_CARTES> pioche{};
+    size_t taille = 0;
+    for (int i = 0; i < NB_CARTES; i++) {
+        const Carte c = static_cast<Carte>(i);
+        if (carte::Cumulable(c) || !ascension.A(c)) pioche[taille++] = c;
+    }
+    for (size_t i = 0; i < CARTES_PROPOSEES; i++) {
+        const size_t j = i + sac.Hasard(static_cast<unsigned>(taille - i));
+        std::swap(pioche[i], pioche[j]);
+        ascension.proposees[i] = pioche[i];
+    }
+    ascension.choixEnAttente = true;
+}
+
+void Jeu::MonterDechets() {
+    const int nombre = std::min(dechetsEnAttente, cst::DECHETS_PAR_POSE);
+    if (nombre <= 0) return;
+    dechetsEnAttente -= nombre;
+
+    // Tout monte de `nombre` lignes ; ce qui dépasse en haut est perdu, et la limite fait perdre de toute façon
+    std::shift_left(grille.begin(), grille.end(), nombre);
+    for (size_t y = cst::HAUTEUR - static_cast<size_t>(nombre); y < cst::HAUTEUR; y++) {
+        grille[y].fill(cst::TUILE_DECHET);
+        grille[y][static_cast<size_t>(colonneDechets)] = 0;
+    }
+    Signaler({.type = EvenementJeu::Type::Dechets, .nbLignes = nombre});
+}
+
+bool Jeu::UtiliserFilet() {
+    if (ascension.filets <= 0) return false;
+    ascension.filets--;
+    for (size_t y = 0; y < cst::HAUTEUR / 2; y++) grille[y].fill(0);
+    Signaler({.type = EvenementJeu::Type::Filet});
+    return true;
 }
 
 void Jeu::MettreAJour(float dt) {
     Noter(Commande::Type::Temps, 0, dt);
-    if (Fini()) return;
+    if (Inactif()) return;
 
     temps += dt;
     if (parametres.mode == Mode::Ultra && temps >= mode::ULTRA_DUREE_S) {
@@ -235,12 +354,13 @@ void Jeu::MettreAJour(float dt) {
             comboRestant = 0.f;
         }
     }
+    AvancerCartes(dt);
 
     if (AuSol()) {
         // Au sol : la gravité ne fait rien, seul le délai de verrouillage compte
         chronoGravite = 0.f;
         chronoVerrouillage += dt;
-        if (chronoVerrouillage >= delaiVerrouillage) Verrouiller();
+        if (chronoVerrouillage >= DelaiEffectif()) Verrouiller();
         return;
     }
 
@@ -266,11 +386,11 @@ void Jeu::MettreAJour(float dt) {
 
 float Jeu::ProgressionVerrouillage() const {
     if (Fini() || delaiVerrouillage <= 0.f || !AuSol()) return 0.f;
-    return std::min(1.f, chronoVerrouillage / delaiVerrouillage);
+    return std::min(1.f, chronoVerrouillage / DelaiEffectif());
 }
 
 float Jeu::IntervalleGravite() const {
-    const auto n = static_cast<float>(niveau);
+    const auto n = static_cast<float>(std::clamp(niveau + ascension.decalageGravite, 0, cst::NIVEAU_MAX));
     return std::pow(cst::GRAVITE_BASE - cst::GRAVITE_PENTE * n, n);
 }
 
@@ -300,6 +420,7 @@ void Jeu::Verrouiller() {
         lignesPleines.points = score - scoreAvant;
         Signaler(lignesPleines);
     }
+    if (effacees == 0) MonterDechets();
     if (niveau > niveauAvant) Signaler({.type = EvenementJeu::Type::Niveau, .niveau = niveau});
 
     if (parametres.mode == Mode::Sprint && lignes >= parametres.sprintLignes) {
@@ -309,12 +430,13 @@ void Jeu::Verrouiller() {
 
     // Perdu s'il reste un bloc au-dessus de la ligne limite ; en Zen, la pile est vidée à la place
     if (std::ranges::any_of(std::span(grille).first<cst::LIGNES_ZONE_LIMITE>(), Occupee)) {
-        if (parametres.mode != Mode::Zen) {
+        if (parametres.mode == Mode::Zen) {
+            for (auto& ligne : grille) ligne.fill(0);
+            Signaler({.type = EvenementJeu::Type::Nettoyage});
+        } else if (!UtiliserFilet()) {
             perdu = true;
             return;
         }
-        for (auto& ligne : grille) ligne.fill(0);
-        Signaler({.type = EvenementJeu::Type::Nettoyage});
     }
 
     gardeUtilisee = false;
@@ -363,6 +485,10 @@ void Jeu::Marquer(int nombre, TSpin tspin, EvenementJeu& evenement) {
     constexpr std::array<long long, 3> MINI = {100, 200, 400};
     constexpr std::array<long long, 4> COMPLET = {400, 800, 1200, 1600};
     constexpr std::array<long long, 5> PARFAIT = {0, 800, 1200, 1800, 2000};
+    // Attaque en lignes de déchets : Tetris 4, T-spin deux par ligne, +1 en back-to-back
+    constexpr std::array<int, 5> ATTAQUE_LIGNES = {0, 0, 1, 2, 4};
+    constexpr std::array<int, 4> ATTAQUE_TSPIN = {0, 2, 4, 6};
+    constexpr int ATTAQUE_PARFAIT = 10;
     const long long multiplicateur = niveau + 1;
     const auto n = static_cast<size_t>(std::clamp(nombre, 0, 4));
     evenement.tspin = tspin;
@@ -386,11 +512,28 @@ void Jeu::Marquer(int nombre, TSpin tspin, EvenementJeu& evenement) {
         stats.lignesParType[n - 1]++;
         stats.comboMax = std::max(stats.comboMax, combo);
         points += 50LL * combo;
+
+        // Les lignes attaquent d'abord les déchets en attente ; seul le reste part chez l'adversaire
+        int attaque = tspin == TSpin::Complet ? ATTAQUE_TSPIN[std::min<size_t>(n, 3)]
+                      : tspin == TSpin::Mini  ? static_cast<int>(n) - 1
+                                              : ATTAQUE_LIGNES[n];
+        if (evenement.dosADos) attaque++;
+        if (evenement.parfait) attaque += ATTAQUE_PARFAIT;
+        // Le combo est chronométré : il renforce une attaque, mais une suite de simples n'en devient pas une
+        if (attaque > 0) attaque += std::min(2, (combo - 1) / 4);
+        const int annulees = std::min(attaque, dechetsEnAttente);
+        dechetsEnAttente -= annulees;
+        evenement.attaque = attaque - annulees;
+        stats.lignesEnvoyees += evenement.attaque;
     }
-    AjouterScore(points * multiplicateur);
+    AjouterScore(points * multiplicateur * ascension.pourcentScore / 100);
 
     lignes += nombre;
-    // Seul le Marathon monte de niveau ; les autres modes gardent une gravité constante
+    // Seuls le Marathon et l'Ascension montent de niveau ; les autres modes gardent une gravité constante
     if (parametres.mode == Mode::Marathon)
         niveau = std::min(cst::NIVEAU_MAX, parametres.niveauDepart + lignes / cst::LIGNES_PAR_NIVEAU);
+    if (parametres.mode == Mode::Ascension && !ascension.choixEnAttente) {
+        ascension.lignesPalier += nombre;
+        if (ascension.lignesPalier >= ascension.ObjectifPalier()) ProposerCartes();
+    }
 }

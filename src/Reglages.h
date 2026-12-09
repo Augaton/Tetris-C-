@@ -66,6 +66,7 @@ struct Reglages {
     // Dernière partie choisie
     Mode mode = Mode::Marathon;
     int niveauDepart = 0;
+    int niveauIA = 3; // Versus : de mode::NIVEAU_IA_MIN à mode::NIVEAU_IA_MAX
 
     // [action][0] = principale, [1] = secondaire ; clavier et manette séparés
     TableTouches touches = TouchesVides();

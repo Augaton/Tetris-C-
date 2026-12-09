@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cartes.h"
 #include "Constantes.h"
 #include "Mode.h"
 #include "Piece.h"
@@ -15,9 +16,21 @@
 // T-spin reconnu au verrouillage d'un T tourné en dernier (règle des trois coins)
 enum class TSpin : std::uint8_t { Aucun, Mini, Complet };
 
-// Ce qui vient de se passer, pour les effets visuels. Taille fixe : pas d'allocation en jeu.
+// Ce qui vient de se passer, pour les effets et le son. Taille fixe : pas d'allocation en jeu.
 struct EvenementJeu {
-    enum class Type { ChuteRapide, Verrouillage, Lignes, Niveau, Nettoyage }; // Nettoyage : Zen, pile vidée
+    enum class Type {
+        ChuteRapide,
+        Verrouillage,
+        Lignes,
+        Niveau,
+        Nettoyage,   // Zen : pile vidée
+        Deplacement, // déplacement réussi
+        Rotation,    // rotation réussie
+        Garde,
+        Dechets,     // des déchets viennent de monter (nbLignes)
+        Palier,      // Ascension : nouveau palier (niveau)
+        Filet,       // Ascension : le filet vient de sauver la partie
+    };
 
     Type type;
     Cases cases{};   // ChuteRapide, Verrouillage, Lignes : cases de la pièce posée
@@ -31,23 +44,37 @@ struct EvenementJeu {
     TSpin tspin = TSpin::Aucun;
     bool dosADos = false; // back-to-back : deuxième effacement difficile d'affilée (Tetris, T-spin)
     bool parfait = false; // perfect clear : plus aucun bloc sur le plateau
+    int attaque = 0;      // lignes de déchets envoyées, après annulation de celles en attente
 
-    int niveau = 0; // Niveau : nouveau niveau
+    int niveau = 0; // Niveau, Palier : nouvelle valeur
 };
 
 struct Statistiques {
     int pieces = 0;
     std::array<int, 4> lignesParType{}; // simples, doubles, triples, Tetris
     int comboMax = 0;
+    int lignesEnvoyees = 0; // déchets envoyés à l'adversaire
 };
 
 // Une entrée du journal de partie : chaque appel qui modifie le jeu, dans l'ordre.
 // Rejoué sur un Jeu de même graine et mêmes paramètres, il reproduit la partie à l'identique.
 struct Commande {
-    enum class Type : std::uint8_t { Deplacer, DescenteDouce, ChuteRapide, Tourner, Garder, Temps, DelaiVerrouillage };
+    enum class Type : std::uint8_t {
+        Deplacer,
+        DescenteDouce,
+        ChuteRapide,
+        Tourner,
+        Garder,
+        Temps,
+        DelaiVerrouillage,
+        Dechets,
+        Victoire,
+        ChoisirCarte,
+    };
     Type type;
-    std::int8_t argument = 0; // Deplacer : direction ; Tourner : 1 horaire, 0 anti-horaire
-    float valeur = 0.f;       // Temps : dt ; DelaiVerrouillage : secondes
+    std::int8_t argument = 0; // Deplacer : direction ; Tourner : 1 horaire, 0 anti-horaire ;
+                              // Dechets : nombre de lignes ; ChoisirCarte : indice
+    float valeur = 0.f;       // Temps : dt ; DelaiVerrouillage : secondes ; Dechets : colonne du trou
 };
 
 struct Enregistrement {
@@ -59,6 +86,24 @@ struct Enregistrement {
 
 // Nombre de prochaines pièces connues à l'avance (et affichées)
 inline constexpr std::size_t NB_SUIVANTES = 5;
+
+// Mode Ascension : avancement et effets des cartes choisies
+struct EtatAscension {
+    int palier = 1;
+    int lignesPalier = 0; // lignes faites dans le palier en cours
+    std::array<int, NB_CARTES> cartes{}; // exemplaires choisis de chaque carte
+    std::array<Carte, CARTES_PROPOSEES> proposees{};
+    bool choixEnAttente = false; // palier franchi : la partie attend ChoisirCarte
+    int filets = 0;              // filets encore disponibles
+    int pourcentScore = 100;     // multiplicateur de score des pactes
+    int decalageGravite = 0;     // ajouté au niveau pour calculer la gravité
+    float chronoVertige = 0.f;
+    float chronoRangees = 0.f;
+
+    int Exemplaires(Carte c) const { return cartes[static_cast<size_t>(c)]; }
+    bool A(Carte c) const { return Exemplaires(c) > 0; }
+    int ObjectifPalier() const { return cst::LIGNES_PALIER_BASE + palier; }
+};
 
 // Règles du jeu, sans rendu ni SFML.
 // La grille ne contient que les blocs posés : la pièce active est gardée à part.
@@ -80,6 +125,14 @@ public:
 
     // Fait avancer le temps : gravité, verrouillage et expiration du combo
     void MettreAJour(float dt);
+
+    // Versus : `nombre` lignes de déchets attendent, et montent au prochain verrouillage qui n'efface rien.
+    // Le trou est dans `colonne`, choisie par l'appelant : aucun hasard ici hors de Sac.
+    void RecevoirDechets(int nombre, int colonne);
+    // Versus : l'adversaire a perdu
+    void DeclarerVictoire();
+    // Ascension : garde l'une des cartes proposées et passe au palier suivant
+    void ChoisirCarte(int indice);
 
     // Temps pendant lequel la pièce posée peut encore bouger avant d'être verrouillée
     void DefinirDelaiVerrouillage(float secondes);
@@ -105,7 +158,10 @@ public:
     // File des prochaines pièces, la plus proche en premier
     std::span<const TypePiece, NB_SUIVANTES> Suivantes() const { return suivantes; }
     TypePiece PieceSuivante() const { return suivantes.front(); }
+    // Pièces visibles dans la file : moins de NB_SUIVANTES sous l'effet d'un pacte
+    std::size_t SuivantesVisibles() const;
     std::optional<TypePiece> PieceGardee() const { return garde; }
+    std::optional<TypePiece> PieceGardeeSeconde() const { return gardeSeconde; } // Double réserve
     bool GardeUtilisee() const { return gardeUtilisee; }
 
     long long Score() const { return score; }
@@ -119,6 +175,15 @@ public:
     bool Perdu() const { return perdu; }
     bool ObjectifAtteint() const { return objectifAtteint; } // Sprint terminé, Ultra écoulé
     bool Fini() const { return perdu || objectifAtteint; }
+
+    int DechetsEnAttente() const { return dechetsEnAttente; }
+    const EtatAscension& Ascension() const { return ascension; }
+    bool ChoixEnAttente() const { return ascension.choixEnAttente; }
+    bool PieceFantomeMasquee() const { return ascension.A(Carte::SansOmbre); }
+    // Vertige : 0 = plateau à l'endroit, 1 = à l'envers, entre les deux pendant la bascule
+    float Retournement() const;
+    // Vertige : secondes avant le prochain retournement, 0 s'il n'y en a pas ou s'il est en cours
+    float AvantRetournement() const;
 
     const ParametresPartie& Parametres() const { return parametres; }
     float Temps() const { return temps; } // durée de jeu, pauses exclues
@@ -139,6 +204,7 @@ private:
     EtatPiece active{};
     std::array<TypePiece, NB_SUIVANTES> suivantes{};
     std::optional<TypePiece> garde;
+    std::optional<TypePiece> gardeSeconde;
     bool gardeUtilisee = false;
 
     long long score = 0;
@@ -152,6 +218,9 @@ private:
     bool objectifAtteint = false;
     float temps = 0.f;
     Statistiques stats;
+    int dechetsEnAttente = 0;
+    int colonneDechets = 0;
+    EtatAscension ascension;
 
     // Journal borné (~16 Mo) : au-delà, la partie ne peut simplement pas être revue
     static constexpr size_t JOURNAL_MAX = 2'000'000;
@@ -177,6 +246,9 @@ private:
 
     void Signaler(const EvenementJeu& evenement);
     void AjouterScore(long long points);
+    // Partie finie, ou suspendue au choix d'une carte : ni action ni temps qui passe
+    bool Inactif() const { return Fini() || ascension.choixEnAttente; }
+    float DelaiEffectif() const;
     // Cellule d'une case dont les coordonnées ont été vérifiées
     int& Cellule(Case c) { return grille[static_cast<size_t>(c.y)][static_cast<size_t>(c.x)]; }
     int Cellule(Case c) const { return grille[static_cast<size_t>(c.y)][static_cast<size_t>(c.x)]; }
@@ -189,6 +261,10 @@ private:
     void Verrouiller();
     TSpin DetecterTSpin() const;
     int EffacerLignes();
+    void MonterDechets();
+    bool UtiliserFilet();
+    void AvancerCartes(float dt);
+    void ProposerCartes();
     // Points, lignes, niveau et combo d'un verrouillage qui efface `nombre` lignes ou réussit un T-spin
     void Marquer(int nombre, TSpin tspin, EvenementJeu& evenement);
 };

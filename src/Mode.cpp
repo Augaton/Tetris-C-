@@ -5,7 +5,7 @@
 
 namespace {
 
-constexpr std::array<std::string_view, NB_MODES> IDENTIFIANTS = {"marathon", "sprint", "ultra", "zen"};
+constexpr std::array<std::string_view, NB_MODES> IDENTIFIANTS = {"marathon", "sprint", "ultra", "zen", "ascension", "versus"};
 
 } // namespace
 

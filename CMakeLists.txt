@@ -110,14 +110,17 @@ endfunction()
 
 # Logique du jeu, sans SFML : testable sans fenêtre
 add_library(tetris_logique STATIC
+    src/Bot.cpp
     src/Classements.cpp
     src/Fichiers.cpp
     src/Jeu.cpp
+    src/Match.cpp
     src/MeilleurScore.cpp
     src/Mode.cpp
     src/Piece.cpp
     src/Reglages.cpp
     src/Repetition.cpp
+    src/Replay.cpp
     src/Sac.cpp
 )
 target_include_directories(tetris_logique PUBLIC src)

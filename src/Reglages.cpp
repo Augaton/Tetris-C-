@@ -192,6 +192,7 @@ Reglages Analyser(const std::string& contenu, const Reglages& defauts, const Nom
             if (auto m = mode::DepuisIdentifiant(valeur)) r.mode = *m;
         }
         else if (cle == "niveau_depart") nombre(r.niveauDepart, Bornes{0, mode::NIVEAU_DEPART_MAX, 1});
+        else if (cle == "niveau_ia") nombre(r.niveauIA, Bornes{mode::NIVEAU_IA_MIN, mode::NIVEAU_IA_MAX, 1});
         else if (cle.starts_with("touche.") || cle.starts_with("manette.")) {
             const bool estManette = cle.starts_with("manette.");
             const auto action = std::ranges::find(IDENTIFIANTS, cle.substr(cle.find('.') + 1));
@@ -225,6 +226,7 @@ std::string Serialiser(const Reglages& r, const CodeVersNom& nomTouche) {
            << "langue = " << (r.langue == Langue::Anglais ? "en" : "fr") << '\n'
            << "mode = " << mode::Identifiant(r.mode) << '\n'
            << "niveau_depart = " << r.niveauDepart << '\n'
+           << "niveau_ia = " << r.niveauIA << '\n'
            << "\n# Touches et boutons : jusqu'à " << TOUCHES_PAR_ACTION << " par action, séparés par des virgules\n";
 
     auto ecrireTable = [&](std::string_view prefixe, const Reglages::TableTouches& table) {
