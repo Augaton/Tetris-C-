@@ -1,4 +1,5 @@
 #include "Application.h"
+#include "Bilans.h"
 #include "Classements.h"
 #include "Constantes.h"
 #include "Effets.h"
@@ -182,7 +183,8 @@ void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistreme
 }
 
 Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements& classements,
-                        const std::filesystem::path& cheminClassements, const ParametresPartie& parametres) {
+                        const std::filesystem::path& cheminClassements, Bilans& bilans,
+                        const std::filesystem::path& cheminBilans, const ParametresPartie& parametres) {
     const unsigned graine = std::random_device{}();
     Jeu jeu(graine, parametres);
     jeu.ActiverEnregistrement();
@@ -355,6 +357,16 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     resume.temps = jeu.Temps();
     resume.stats = jeu.Stats();
 
+    // Bilans cumulés : toute partie où une pièce a été posée, même quittée ; un Versus compte comme victoire ou
+    // défaite seulement s'il est allé à son terme (pas quand on l'abandonne ou ferme la fenêtre)
+    bilans.AjouterPartie(parametres.mode, jeu.Stats(), jeu.Lignes(), jeu.Temps());
+    if (parametres.mode == Mode::Versus) {
+        if (jeu.Fini()) bilans.AjouterVersus(parametres.niveauIA, jeu.ObjectifAtteint());
+        resume.versus = bilans.Versus(parametres.niveauIA);
+    }
+    if (!bilans::Sauvegarder(cheminBilans, bilans))
+        std::cerr << "Impossible d'enregistrer les bilans dans " << cheminBilans.string() << '\n';
+
     // Versus n'a pas de classement : seule la victoire compte
     const bool classable = parametres.mode == Mode::Versus ? false
                            : parametres.mode == Mode::Sprint ? jeu.ObjectifAtteint()
@@ -403,6 +415,8 @@ int main() {
 
     const auto cheminClassements = classements::CheminFichier();
     Classements classements = classements::Charger(cheminClassements);
+    const auto cheminBilans = bilans::CheminFichier();
+    Bilans bilans = bilans::Charger(cheminBilans);
 
     // Reprise de l'ancien meilleur score (avant les classements) dans le top du Marathon
     if (classements.Table(Mode::Marathon).empty()) {
@@ -419,9 +433,9 @@ int main() {
     ParametresPartie parametres{app.reglages.mode, app.reglages.niveauDepart};
     bool afficherMenu = true;
     while (app.fenetre.isOpen()) {
-        if (afficherMenu && menu.Principal(classements, parametres) == Menu::Choix::Quitter) break;
+        if (afficherMenu && menu.Principal(classements, bilans, parametres) == Menu::Choix::Quitter) break;
 
-        const Menu::Choix choix = JouerPartie(app, menu, rendu, classements, cheminClassements, parametres);
+        const Menu::Choix choix = JouerPartie(app, menu, rendu, classements, cheminClassements, bilans, cheminBilans, parametres);
         if (choix == Menu::Choix::Quitter) break;
         afficherMenu = (choix == Menu::Choix::MenuPrincipal);
     }

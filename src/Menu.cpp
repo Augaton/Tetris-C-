@@ -510,8 +510,8 @@ void Menu::DessinerDansZone(const sf::Texture& texture) {
 // Menu principal
 // ---------------------------------------------------------------------------------------------
 
-Menu::Choix Menu::Principal(const Classements& classements, ParametresPartie& parametres) {
-    Liste liste(app, 240.f, 48.f, 24, 420.f, {true});
+Menu::Choix Menu::Principal(const Classements& classements, const Bilans& bilans, ParametresPartie& parametres) {
+    Liste liste(app, 232.f, 42.f, 24, 420.f, {true});
 
     // Fond animé (tétrominos qui tombent), partagé avec les sous-menus
     Decor decor;
@@ -523,8 +523,8 @@ Menu::Choix Menu::Principal(const Classements& classements, ParametresPartie& pa
 
     const auto remplir = [&] {
         // Reconstruit chaque image : la langue peut changer depuis les options
-        liste.Definir({TrU("Jouer !", "Play!"), TrU("Classements", "Leaderboards"), TrU("Options", "Options"),
-                       TrU("Commandes", "Controls"), TrU("Quitter", "Quit")});
+        liste.Definir({TrU("Jouer !", "Play!"), TrU("Classements", "Leaderboards"), TrU("Statistiques", "Statistics"),
+                       TrU("Options", "Options"), TrU("Commandes", "Controls"), TrU("Quitter", "Quit")});
     };
     while (app.fenetre.isOpen()) {
         remplir();
@@ -532,15 +532,16 @@ Menu::Choix Menu::Principal(const Classements& classements, ParametresPartie& pa
             if (app.GererEvenement(*evenement)) continue;
             switch (liste.Traiter(*evenement).activee) {
                 case 0:
-                    if (auto choix = ChoisirMode(fond, classements)) {
+                    if (auto choix = ChoisirMode(fond, classements, bilans)) {
                         parametres = *choix;
                         return Choix::Jouer;
                     }
                     break;
                 case 1: AfficherClassements(fond, classements); break;
-                case 2: Options(fond); break;
-                case 3: Commandes(fond); break;
-                case 4: return Choix::Quitter;
+                case 2: AfficherBilans(fond, bilans); break;
+                case 3: Options(fond); break;
+                case 4: Commandes(fond); break;
+                case 5: return Choix::Quitter;
                 default: break;
             }
         }
@@ -561,7 +562,7 @@ Menu::Choix Menu::Principal(const Classements& classements, ParametresPartie& pa
     return Choix::Quitter;
 }
 
-std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classements& classements) {
+std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classements& classements, const Bilans& bilans) {
     Liste liste(app, 150.f, 42.f, 20, 640.f, {true});
     liste.Selectionner(static_cast<int>(app.reglages.mode));
     Reglages& r = app.reglages;
@@ -622,9 +623,15 @@ std::optional<ParametresPartie> Menu::ChoisirMode(const Fond& fond, const Classe
             const Mode m = static_cast<Mode>(liste.Selection());
             const auto& [fr, en] = descriptions[static_cast<size_t>(m)];
             DessinerTexte(TrU(fr, en), 17, 455.f, GRIS);
-            if (m == Mode::Versus)
-                DessinerTexte(TrU("Sans classement : gagnez la partie", "Not ranked: just win the match"), 19, 490.f, JAUNE);
-            else
+            if (m == Mode::Versus) {
+                const BilanVersus& v = bilans.Versus(r.niveauIA);
+                DessinerTexte(v.victoires + v.defaites == 0
+                                  ? TrU("Pas encore de partie contre ce niveau", "No game against this level yet")
+                                  : TrU("Victoires : ", "Wins: ") + Utf8(std::format("{} · ", v.victoires)) + TrU("Défaites : ", "Losses: ") +
+                                        Utf8(std::format("{} · ", v.defaites)) + TrU("Meilleure série : ", "Best streak: ") +
+                                        Utf8(std::to_string(v.meilleureSerie)),
+                              19, 490.f, JAUNE);
+            } else
                 DessinerTexte(TexteRecord(m, classements.Premier(m)), 19, 490.f, JAUNE);
         }
         AfficherImage(aJour);
@@ -706,6 +713,119 @@ void Menu::AfficherClassements(const Fond& fond, const Classements& classements)
         }
 
         DessinerTexte(TrU("←→ changer de mode · Échap retour", "←→ switch mode · Esc back"), 15, 520.f, GRIS);
+        AfficherImage(aJour);
+    }
+}
+
+// Durée longue : « 3 h 05 min » ou « 12 min »
+std::string DureeLongue(long long ms) {
+    const long long minutes = ms / 60000;
+    if (minutes >= 60) return std::format("{} h {:02} min", minutes / 60, minutes % 60);
+    return std::format("{} min", minutes);
+}
+
+void Menu::AfficherBilans(const Fond& fond, const Bilans& bilans) {
+    constexpr int NB_PAGES = 2;
+    int page = 0;
+    constexpr float LARGEUR_ONGLET = 200.f;
+
+    bool aJour = false;
+    while (app.fenetre.isOpen()) {
+        while (const std::optional evenement = ProchainEvenement(aJour, fond.anime)) {
+            if (app.GererEvenement(*evenement)) continue;
+            if (evenement->is<sf::Event::KeyPressed>()) {
+                switch (Appui(*evenement)) {
+                    case Touche::Escape:
+                    case Touche::Enter:
+                    case Touche::Backspace: return;
+                    case Touche::Left:
+                    case Touche::Right: page = (page + 1) % NB_PAGES; break;
+                    default: break;
+                }
+            } else if (evenement->is<sf::Event::MouseWheelScrolled>()) {
+                page = (page + 1) % NB_PAGES;
+            } else if (const auto* clic = evenement->getIf<sf::Event::MouseButtonPressed>()) {
+                // Clic sur un onglet pour le choisir, ailleurs pour revenir
+                const sf::Vector2f p = app.fenetre.mapPixelToCoords(clic->position);
+                if (std::abs(p.y - 100.f) < 20.f && std::abs(p.x - CENTRE_X) < LARGEUR_ONGLET)
+                    page = p.x < CENTRE_X ? 0 : 1;
+                else
+                    return;
+            }
+        }
+        if (!app.fenetre.isOpen()) break;
+
+        app.fenetre.clear(theme::FOND_BAS);
+        fond.dessiner();
+        formes.clear();
+        AjouterCarte(formes, {{80.f, 126.f}, {740.f, 374.f}});
+        formes::AjouterRectangleArrondi(
+            formes, {{CENTRE_X - LARGEUR_ONGLET + 5.f + LARGEUR_ONGLET * static_cast<float>(page), 85.f}, {LARGEUR_ONGLET - 10.f, 30.f}},
+            15.f, Attenuer(theme::OR, 0.3f));
+        app.fenetre.draw(formes);
+        DessinerTitre(TrU("Statistiques", "Statistics"), 45.f);
+        DessinerTexte(TrU("Tous les modes", "All modes"), 18, {CENTRE_X - LARGEUR_ONGLET / 2.f, 100.f},
+                      page == 0 ? theme::TEXTE : GRIS, LARGEUR_ONGLET - 20.f);
+        DessinerTexte(TrU("Versus contre l'IA", "Versus against the AI"), 18, {CENTRE_X + LARGEUR_ONGLET / 2.f, 100.f},
+                      page == 1 ? theme::TEXTE : GRIS, LARGEUR_ONGLET - 20.f);
+
+        const auto entete = [&](const sf::String& chaine, float x) {
+            texte.setLetterSpacing(2.2f);
+            DessinerTexte(chaine, 12, {x, 150.f}, theme::ETIQUETTE, 100.f);
+            texte.setLetterSpacing(1.f);
+        };
+
+        if (page == 0) {
+            constexpr std::array colonnes = {150.f, 270.f, 365.f, 465.f, 580.f, 675.f, 760.f};
+            const std::array<sf::String, 7> titres = {Utf8("MODE"),           TrU("PARTIES", "GAMES"), TrU("LIGNES", "LINES"),
+                                                      TrU("PIÈCES", "PIECES"), TrU("DURÉE", "TIME"),    Utf8("TETRIS"),
+                                                      TrU("COMBO", "COMBO")};
+            for (size_t c = 0; c < colonnes.size(); c++) entete(titres[c], colonnes[c]);
+
+            BilanMode total;
+            for (int i = 0; i < NB_MODES; i++) {
+                const BilanMode& b = bilans.Du(static_cast<Mode>(i));
+                total.parties += b.parties;
+                total.lignes += b.lignes;
+                total.pieces += b.pieces;
+                total.tempsMs += b.tempsMs;
+                total.tetris += b.tetris;
+                total.comboMax = std::max(total.comboMax, b.comboMax);
+            }
+            const auto ligne = [&](const sf::String& nom, const BilanMode& b, float y, sf::Color couleur) {
+                DessinerTexte(nom, 17, {colonnes[0], y}, couleur, 110.f);
+                const std::array<std::string, 6> valeurs = {FormaterNombre(b.parties), FormaterNombre(b.lignes),
+                                                            FormaterNombre(b.pieces),  DureeLongue(b.tempsMs),
+                                                            FormaterNombre(b.tetris),  "×" + std::to_string(b.comboMax)};
+                for (size_t c = 0; c < valeurs.size(); c++)
+                    DessinerTexte(Utf8(valeurs[c]), 17, {colonnes[c + 1], y}, b.parties == 0 ? GRIS : theme::TEXTE, 100.f);
+            };
+            for (int i = 0; i < NB_MODES; i++)
+                ligne(NomMode(static_cast<Mode>(i)), bilans.Du(static_cast<Mode>(i)), 185.f + 36.f * static_cast<float>(i),
+                      CouleurMode(static_cast<Mode>(i), app.reglages.daltonien));
+            formes.clear();
+            formes::AjouterRectangleArrondi(formes, {{100.f, 396.f}, {700.f, 1.f}}, 0.f, theme::BORD);
+            app.fenetre.draw(formes);
+            ligne(TrU("Total", "Total"), total, 424.f, JAUNE);
+            if (total.parties == 0)
+                DessinerTexte(TrU("Aucune partie jouée pour l'instant", "No game played yet"), 15, 470.f, GRIS);
+        } else {
+            constexpr std::array colonnes = {170.f, 295.f, 410.f, 520.f, 650.f};
+            const std::array<sf::String, 5> titres = {TrU("NIVEAU DE L'IA", "AI LEVEL"), TrU("VICTOIRES", "WINS"),
+                                                      TrU("DÉFAITES", "LOSSES"), TrU("SÉRIE", "STREAK"),
+                                                      TrU("MEILLEURE SÉRIE", "BEST STREAK")};
+            for (size_t c = 0; c < colonnes.size(); c++) entete(titres[c], colonnes[c]);
+            for (int n = mode::NIVEAU_IA_MIN; n <= mode::NIVEAU_IA_MAX; n++) {
+                const BilanVersus& v = bilans.Versus(n);
+                const float y = 195.f + 52.f * static_cast<float>(n - 1);
+                const bool joue = v.victoires + v.defaites > 0;
+                DessinerTexte(Utf8(std::to_string(n)), 20, {colonnes[0], y}, theme::TEXTE, 100.f);
+                const std::array<int, 4> valeurs = {v.victoires, v.defaites, v.serie, v.meilleureSerie};
+                for (size_t c = 0; c < valeurs.size(); c++)
+                    DessinerTexte(Utf8(std::to_string(valeurs[c])), 20, {colonnes[c + 1], y}, joue ? theme::TEXTE : GRIS, 100.f);
+            }
+        }
+        DessinerTexte(TrU("←→ changer de page · Échap retour", "←→ switch page · Esc back"), 15, 520.f, GRIS);
         AfficherImage(aJour);
     }
 }
@@ -1191,7 +1311,9 @@ Menu::Choix Menu::FinDePartie(const sf::Texture& scene, const ResumePartie& resu
         sf::String classement;
         sf::Color couleurClassement = sf::Color::White;
         if (m == Mode::Versus) {
-            classement = TrU("Niveau de l'IA : ", "AI level: ") + Utf8(std::to_string(resume.parametres.niveauIA));
+            classement = TrU("IA niveau ", "AI level ") + Utf8(std::to_string(resume.parametres.niveauIA)) + Utf8(" · ") +
+                         TrU("série de victoires : ", "win streak: ") + Utf8(std::to_string(resume.versus.serie)) +
+                         Utf8(std::format(" ({} {})", Tr("meilleure", "best"), resume.versus.meilleureSerie));
             couleurClassement = GRIS;
         } else if (resume.rang == 0) {
             classement = TrU("Nouveau record !", "New record!");

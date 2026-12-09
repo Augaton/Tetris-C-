@@ -11,6 +11,7 @@ Un Tetris en C++20 avec [SFML 3.1](https://www.sfml-dev.org/), pour Linux, Windo
 - **Barème du standard** : points multipliés par le niveau, T-spins (et mini), back-to-back, perfect clear, combos ; gravité qui accélère jusqu'à la chute instantanée.
 - **Réglages fins** : délai et vitesse de répétition (DAS/ARR), descente rapide, rotation et garde anticipées (IRS/IHS), limite d'images par seconde.
 - **Classements** : top 10 local par mode, revisionnage de la dernière partie, et **fantôme de course** : la meilleure partie du mode (sauf Zen et Versus) se rejoue en miniature pendant la vôtre, avec l'écart en temps (désactivable dans les options).
+- **Statistiques** cumulées par mode (parties, lignes, pièces, durée, Tetris, meilleur combo) et bilan contre l'IA par niveau (victoires, défaites, séries).
 - **Manette** prise en charge, touches et boutons réattribuables.
 - **Accessibilité** : palette pour daltoniens, motifs sur les pièces, taille du texte des menus.
 - **Français et anglais**, selon la langue du système.

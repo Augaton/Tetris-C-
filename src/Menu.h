@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Application.h"
+#include "Bilans.h"
 #include "Classements.h"
 #include "Jeu.h"
 #include "Manette.h"
@@ -21,6 +22,7 @@ struct ResumePartie {
     int niveau = 0;
     float temps = 0.f;
     Statistiques stats;
+    BilanVersus versus;                       // Versus : bilan contre l'IA de ce niveau, après cette partie
     int rang = -1;                            // place dans le classement, -1 si hors classement
     std::optional<EntreeClassement> premier; // record du mode, après ajout de la partie
 };
@@ -33,7 +35,7 @@ public:
     explicit Menu(Application& application);
 
     // Jouer (avec les paramètres choisis dans `parametres`) ou Quitter ; donne accès au reste
-    Choix Principal(const Classements& classements, ParametresPartie& parametres);
+    Choix Principal(const Classements& classements, const Bilans& bilans, ParametresPartie& parametres);
 
     // Renvoie true si le joueur abandonne la partie
     bool Pause(const sf::Texture& scene);
@@ -74,7 +76,8 @@ private:
     sf::Clock horlogeRepos; // depuis le dernier affichage d'un écran immobile
     bool traduireManette = true; // désactivé pendant la saisie d'un bouton dans Commandes
 
-    std::optional<ParametresPartie> ChoisirMode(const Fond& fond, const Classements& classements);
+    std::optional<ParametresPartie> ChoisirMode(const Fond& fond, const Classements& classements, const Bilans& bilans);
+    void AfficherBilans(const Fond& fond, const Bilans& bilans);
     void AfficherClassements(const Fond& fond, const Classements& classements);
     void Options(const Fond& fond);
     void EcranReglages(const Fond& fond, const sf::String& titre, std::span<const ElementReglage> elements);

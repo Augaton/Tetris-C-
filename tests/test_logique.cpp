@@ -1,4 +1,5 @@
 // Tests de la logique du jeu, sans fenêtre ni SFML
+#include "Bilans.h"
 #include "Bot.h"
 #include "Classements.h"
 #include "Jeu.h"
@@ -583,6 +584,63 @@ void TestRejouer() {
     VERIFIER(original.Stats().pieces > 5);
 }
 
+void TestBilans() {
+    Bilans b;
+    Statistiques stats;
+    stats.pieces = 40;
+    stats.lignesParType = {3, 2, 1, 4};
+    stats.comboMax = 5;
+    b.AjouterPartie(Mode::Marathon, stats, 20, 90.5f);
+    stats.pieces = 10;
+    stats.comboMax = 3;
+    stats.lignesParType = {0, 0, 0, 0};
+    b.AjouterPartie(Mode::Marathon, stats, 4, 30.f);
+    b.AjouterPartie(Mode::Sprint, Statistiques{}, 0, 12.f); // aucune pièce posée : ne compte pas
+    const BilanMode& m = b.Du(Mode::Marathon);
+    VERIFIER(m.parties == 2 && m.lignes == 24 && m.pieces == 50 && m.tempsMs == 120500 && m.tetris == 4 && m.comboMax == 5);
+    VERIFIER(b.Du(Mode::Sprint).parties == 0);
+
+    // Versus : la série suit les victoires d'affilée, par niveau d'IA
+    b.AjouterVersus(3, true);
+    b.AjouterVersus(3, true);
+    b.AjouterVersus(3, false);
+    b.AjouterVersus(3, true);
+    b.AjouterVersus(1, true);
+    VERIFIER(b.Versus(3).victoires == 3 && b.Versus(3).defaites == 1 && b.Versus(3).serie == 1 && b.Versus(3).meilleureSerie == 2);
+    VERIFIER(b.Versus(1).victoires == 1 && b.Versus(2).victoires == 0);
+
+    // Aller-retour par le texte
+    const Bilans relu = Bilans::Analyser(b.Serialiser());
+    VERIFIER(relu.Du(Mode::Marathon).pieces == 50 && relu.Du(Mode::Marathon).comboMax == 5 && relu.Du(Mode::Marathon).tempsMs == 120500);
+    VERIFIER(relu.Versus(3).meilleureSerie == 2 && relu.Versus(3).serie == 1 && relu.Versus(3).defaites == 1);
+
+    // Fichier édité à la main : lignes invalides ignorées, valeurs bornées, série cohérente
+    const Bilans abime = Bilans::Analyser(
+        "n'importe quoi\nmarathon;1;2\nmarathon;x;1;1;1;1;1\nsprint;-5;-5;-5;-5;-5;-5\nzen;1;2;3;4;5;99999999999\n"
+        "ultra;99999999999999999999;1;1;1;1;1\nversus_ia;9;1;1;1;1\nversus_ia;2;3;4;99;99\n\r\n# commentaire\n"
+        "marathon;7;70;700;7000;7;7\n");
+    VERIFIER(abime.Du(Mode::Marathon).parties == 7 && abime.Du(Mode::Marathon).pieces == 700);
+    VERIFIER(abime.Du(Mode::Sprint).parties == 0 && abime.Du(Mode::Ultra).parties == 0); // négatif, ou plus grand qu'un nombre
+    VERIFIER(abime.Du(Mode::Zen).parties == 0); // combo hors des bornes d'un int : ligne ignorée
+    VERIFIER(abime.Versus(2).serie == 3 && abime.Versus(2).meilleureSerie == 3 && abime.Versus(2).victoires == 3);
+    VERIFIER(abime.Versus(5).victoires == 0);
+
+    // Les compteurs se bloquent à la limite au lieu de déborder
+    Bilans plein = Bilans::Analyser("marathon;1;1;" + std::to_string(Bilans::LIMITE) + ";1;1;1\n");
+    stats.pieces = 5;
+    plein.AjouterPartie(Mode::Marathon, stats, 1, 1.f);
+    VERIFIER(plein.Du(Mode::Marathon).pieces == Bilans::LIMITE);
+
+    // Fichier : écrit puis relu, absent ou illisible = bilans vides
+    namespace fs = std::filesystem;
+    const fs::path dossier = fs::temp_directory_path() / "tetris_tests_bilans";
+    fs::remove_all(dossier);
+    VERIFIER(bilans::Charger(dossier / "x" / "bilans.txt").Du(Mode::Marathon).parties == 0);
+    VERIFIER(bilans::Sauvegarder(dossier / "x" / "bilans.txt", b));
+    VERIFIER(bilans::Charger(dossier / "x" / "bilans.txt").Du(Mode::Marathon).lignes == 24);
+    fs::remove_all(dossier);
+}
+
 void TestClassements() {
     Classements c;
     for (int i = 1; i <= 12; i++) c.Ajouter(Mode::Marathon, {i * 100LL, i, 1000, ""});
@@ -1017,6 +1075,7 @@ int main() {
     TestCartes();
     TestBot();
     TestReplay();
+    TestBilans();
     TestClassements();
     TestClassementsRobustes();
     TestMeilleurScore();
