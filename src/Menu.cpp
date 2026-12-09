@@ -779,11 +779,6 @@ void Menu::Options(const Fond& fond) {
         {[&] { return TrU("Pièce fantôme : ", "Ghost piece: ") + OuiNon(r.fantome); }, booleen(r.fantome)},
         {[&] { return TrU("Fantôme de course : ", "Race ghost: ") + OuiNon(r.fantomeCourse); },
          booleen(r.fantomeCourse)},
-        {[&] {
-             return TrU("Volume des sons : ", "Sound volume: ") +
-                    (r.volumeSons == 0 ? TrU("coupé", "muted") : Utf8(std::format("{} %", r.volumeSons)));
-         },
-         nombre(r.volumeSons, Reglages::BORNES_VOLUME)},
         {[&] { return TrU("Rotation et garde anticipées (IRS/IHS) : ", "Initial rotation/hold (IRS/IHS): ") +
                       OuiNon(r.rotationAnticipee); },
          booleen(r.rotationAnticipee)},

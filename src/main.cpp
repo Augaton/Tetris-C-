@@ -9,7 +9,6 @@
 #include "Menu.h"
 #include "Rendu.h"
 #include "Repetition.h"
-#include "Son.h"
 #include "Replay.h"
 #include "Texte.h"
 #include "Touches.h"
@@ -182,7 +181,7 @@ void RevoirPartie(Application& app, Menu& menu, Rendu& rendu, const Enregistreme
     }
 }
 
-Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Son& son, Classements& classements,
+Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements& classements,
                         const std::filesystem::path& cheminClassements, const ParametresPartie& parametres) {
     const unsigned graine = std::random_device{}();
     Jeu jeu(graine, parametres);
@@ -322,7 +321,6 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Son& son, Cl
         if (fantome) fantome->Avancer(jeu.Temps());
 
         effets.Traiter(jeu.Evenements(), app.reglages);
-        son.Traiter(jeu.Evenements(), app.reglages.volumeSons);
         if (!recordAnnonce && jeu.Score() > record) {
             recordAnnonce = true;
             if (app.reglages.effets) effets.AnnoncerRecord();
@@ -342,9 +340,6 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Son& son, Cl
         dessiner(app.fenetre);
         app.Afficher();
     }
-
-    if (!abandon && app.fenetre.isOpen() && jeu.Fini())
-        son.Jouer(jeu.Perdu() ? Son::Effet::Defaite : Son::Effet::Victoire, app.reglages.volumeSons);
 
     // Classement, enregistré même si la fenêtre a été fermée en pleine partie.
     // Sprint : seulement s'il est terminé ; autres modes : dès qu'il y a des points.
@@ -418,14 +413,13 @@ int main() {
 
     Menu menu(app);
     Rendu rendu(app.police);
-    Son son;
 
     ParametresPartie parametres{app.reglages.mode, app.reglages.niveauDepart};
     bool afficherMenu = true;
     while (app.fenetre.isOpen()) {
         if (afficherMenu && menu.Principal(classements, parametres) == Menu::Choix::Quitter) break;
 
-        const Menu::Choix choix = JouerPartie(app, menu, rendu, son, classements, cheminClassements, parametres);
+        const Menu::Choix choix = JouerPartie(app, menu, rendu, classements, cheminClassements, parametres);
         if (choix == Menu::Choix::Quitter) break;
         afficherMenu = (choix == Menu::Choix::MenuPrincipal);
     }
