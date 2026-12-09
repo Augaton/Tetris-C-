@@ -446,16 +446,17 @@ void TestReglages() {
 
     // Manette, accessibilité, langue, mode : lecture et aller-retour
     const Reglages divers = reglages::Analyser("manette.gauche = Right, A\ndaltonien = oui\nmotifs = oui\ntaille_texte = 120\n"
-                                               "langue = en\nmode = sprint\nniveau_depart = 50\nniveau_ia = 9\nrotation_anticipee = oui\n",
+                                               "langue = en\nmode = sprint\nniveau_depart = 50\nniveau_ia = 9\nfantome_course = non\nrotation_anticipee = oui\n",
                                                Reglages{}, CodeTest);
     VERIFIER(divers.Boutons(Action::Gauche)[0] == 2 && divers.Boutons(Action::Gauche)[1] == 3);
     VERIFIER(divers.ActionDe(3) == Action::Gauche); // trouvé dans la table de la manette
     VERIFIER(divers.daltonien && divers.motifs && divers.tailleTexte == 115 && divers.rotationAnticipee);
     VERIFIER(divers.langue == Langue::Anglais && divers.mode == Mode::Sprint && divers.niveauDepart == mode::NIVEAU_DEPART_MAX);
-    VERIFIER(divers.niveauIA == mode::NIVEAU_IA_MAX);
+    VERIFIER(divers.niveauIA == mode::NIVEAU_IA_MAX && !divers.fantomeCourse && Reglages{}.fantomeCourse);
     const Reglages diversRelu = reglages::Analyser(reglages::Serialiser(divers, NomTest), Reglages{}, CodeTest);
     VERIFIER(diversRelu.manette == divers.manette && diversRelu.langue == divers.langue && diversRelu.mode == divers.mode);
-    VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart && diversRelu.niveauIA == divers.niveauIA);
+    VERIFIER(diversRelu.tailleTexte == divers.tailleTexte && diversRelu.niveauDepart == divers.niveauDepart && diversRelu.niveauIA == divers.niveauIA &&
+             diversRelu.fantomeCourse == divers.fantomeCourse);
     VERIFIER(!desactives.mouvementsFluides && !desactives.synchroVerticale);
     VERIFIER(relu.touches == r.touches);
 
@@ -912,6 +913,30 @@ void TestReplay() {
     std::string abime = contenu;
     abime[contenu.size() / 2] = static_cast<char>(abime[contenu.size() / 2] ^ 0x5A);
     VERIFIER(!replay::Analyser(abime) || replay::Analyser(abime)->resultat.score == resultat.score);
+
+    // Conserver : écrit la première partie, ne garde ensuite que la meilleure
+    namespace fs = std::filesystem;
+    const fs::path dossier = fs::temp_directory_path() / "tetris_tests_replay";
+    const fs::path fichier = dossier / "sous" / "record.rep";
+    fs::remove_all(dossier);
+    VERIFIER(!replay::Charger(fichier));
+    VERIFIER(replay::Conserver(fichier, jeu.Journal(), resultat));
+    VERIFIER(replay::Charger(fichier) && replay::Charger(fichier)->resultat.score == resultat.score);
+
+    // Une partie plus courte, donc moins bien classée, ne remplace pas le record
+    Bot autreBot(4, 5);
+    Jeu courte(5, ParametresPartie{.mode = Mode::Marathon});
+    courte.ActiverEnregistrement();
+    for (int i = 0; i < 1500 && !courte.Fini(); i++) {
+        autreBot.Jouer(courte, DT);
+        courte.MettreAJour(DT);
+        courte.ViderEvenements();
+    }
+    const EntreeClassement moins{courte.Score(), courte.Lignes(), static_cast<int>(std::lround(courte.Temps() * 1000.f)), ""};
+    VERIFIER(moins.score < resultat.score);
+    VERIFIER(replay::Conserver(fichier, courte.Journal(), moins));
+    VERIFIER(replay::Charger(fichier)->resultat.score == resultat.score);
+    fs::remove_all(dossier);
 }
 
 } // namespace
