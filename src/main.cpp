@@ -191,9 +191,11 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
     if (parametres.mode == Mode::Versus) match.emplace(graine, parametres.niveauIA);
 
     // Fantôme de course : la meilleure partie enregistrée du mode, si elle a été jouée avec les mêmes réglages
+    // Ni en Versus (l'adversaire est l'IA) ni en Zen (pas d'objectif : rien à battre)
+    const bool course = parametres.mode != Mode::Versus && parametres.mode != Mode::Zen;
     const std::filesystem::path cheminReplay = replay::CheminFichier(parametres.mode);
     std::optional<Fantome> fantome;
-    if (parametres.mode != Mode::Versus && app.reglages.fantomeCourse) {
+    if (course && app.reglages.fantomeCourse) {
         if (auto partie = replay::Charger(cheminReplay)) {
             const ParametresPartie& jouee = partie->journal.parametres;
             if (jouee.niveauDepart == parametres.niveauDepart && jouee.sprintLignes == parametres.sprintLignes)
@@ -362,7 +364,7 @@ Menu::Choix JouerPartie(Application& app, Menu& menu, Rendu& rendu, Classements&
                                       classements::DateActuelle()};
         resume.rang = classements.Ajouter(parametres.mode, entree);
         // Meilleure partie du mode gardée pour la course ; sans journal complet, elle ne serait pas rejouable
-        if (jeu.Journal().complet && !replay::Conserver(cheminReplay, jeu.Journal(), entree))
+        if (course && jeu.Journal().complet && !replay::Conserver(cheminReplay, jeu.Journal(), entree))
             std::cerr << "Impossible d'enregistrer la partie dans " << cheminReplay.string() << '\n';
         if (resume.rang >= 0 && !classements::Sauvegarder(cheminClassements, classements))
             std::cerr << "Impossible d'enregistrer les classements dans " << cheminClassements.string() << '\n';
